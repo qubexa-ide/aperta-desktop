@@ -376,7 +376,7 @@ Once deployed, the documentation site also serves `llms.txt`, `llms-full.txt`, a
 ## Community
 
 This repository is a standalone derivative: it is not maintained by, or synchronised with, the
-upstream Aperta project. Ask questions, share workflows, skills, plugins and themes, and file
+upstream Open Vetta project. Ask questions, share workflows, skills, plugins and themes, and file
 early ideas in [GitHub Discussions](https://github.com/qubexa-ide/aperta-desktop/discussions).
 
 Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/qubexa-ide/aperta-desktop/security/advisories/new) —
