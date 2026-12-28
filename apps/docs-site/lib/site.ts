@@ -3,19 +3,19 @@ import { getDocsMessages, localeConfig, type DocsLanguage } from "./i18n";
 export const DEFAULT_DOCS_SITE_URL = "https://qubexa-ide.github.io/aperta-desktop";
 
 export const site = {
-	name: "Vetta",
-	alternateNames: ["Open Vetta", "OpenVetta"],
-	title: "Vetta 文档",
+	name: "Aperta",
+	alternateNames: ["Aperta Desktop"],
+	title: "Aperta 文档",
 	description:
-		"Vetta 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
+		"Aperta 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
 	entityDefinition:
-		"Vetta (Open Vetta, openvetta.com) is an open-source desktop agent harness for individuals and enterprises.",
+		"Aperta is an open-source desktop agent harness for individuals and enterprises.",
 	locale: localeConfig.zh.intlLocale,
 	openGraphLocale: localeConfig.zh.openGraphLocale,
-	marketingUrl: "https://www.openvetta.com",
-	downloadUrl: "https://www.openvetta.com/download",
+	marketingUrl: "https://github.com/qubexa-ide/aperta-desktop",
+	downloadUrl: "https://github.com/qubexa-ide/aperta-desktop/releases",
 	githubUrl: "https://github.com/qubexa-ide/aperta-desktop",
-	discordUrl: "https://discord.gg/qGqkk22Vg9",
+	discordUrl: "https://github.com/qubexa-ide/aperta-desktop/discussions",
 	logoPath: "/images/vetta-app-icon.webp",
 	ogImagePath: "/opengraph-image/",
 	applicationCategory: "DeveloperApplication",
@@ -24,16 +24,16 @@ export const site = {
 
 export const localizedSite = {
 	zh: {
-		title: "Vetta 文档",
+		title: "Aperta 文档",
 		description:
-			"Vetta 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
+			"Aperta 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
 		openGraphLocale: localeConfig.zh.openGraphLocale,
 		locale: localeConfig.zh.intlLocale,
 	},
 	en: {
-		title: "Vetta Documentation",
+		title: "Aperta Documentation",
 		description:
-			"Vetta brings models, local files, and machine tools into one desktop Agent workspace. Learn how to get started, build workflows, configure permissions, extend Vetta, and use the SDK.",
+			"Aperta brings models, local files, and machine tools into one desktop Agent workspace. Learn how to get started, build workflows, configure permissions, extend Aperta, and use the SDK.",
 		openGraphLocale: localeConfig.en.openGraphLocale,
 		locale: localeConfig.en.intlLocale,
 	},
@@ -113,7 +113,7 @@ export function getLocalizedSite(language: SiteLanguage = "zh") {
 }
 
 export function getSectionLabel(section: string | undefined, language: SiteLanguage = "zh"): string {
-	return localizedSections[language].labels[section ?? ""] ?? `VETTA / ${getDocsMessages(language).documentation}`;
+	return localizedSections[language].labels[section ?? ""] ?? `APERTA / ${getDocsMessages(language).documentation}`;
 }
 
 export function getSectionTitle(section: string | undefined, language: SiteLanguage = "zh"): string {
