@@ -36,15 +36,11 @@ export const iconPath: Record<string, string> = {
 // 彩色 PNG logo：用作原生拖拽图标等需要位图的场合。
 export const appIconPngPath = join(buildDir, "icon.png");
 
-// 托盘图标：故障 V。
-// macOS 用模板图（文件名以 Template 结尾，同目录 @2x 自动加载），系统随菜单栏深浅反色。
-// Windows 按任务栏深浅二选一，Linux 按面板深浅二选一。
+// 托盘图标：Aperta「A」剪影。发布只覆盖 Windows（ADR-0196），按任务栏深浅二选一；
+// 其他平台拿不到图标，tray 不创建。
 export const trayIconPaths = {
-	macTemplate: join(buildDir, "tray", "mac", "trayTemplate.png"),
 	winLightTaskbar: join(buildDir, "tray", "win", "tray-light-taskbar.ico"),
 	winDarkTaskbar: join(buildDir, "tray", "win", "tray-dark-taskbar.ico"),
-	linuxLightPanel: join(buildDir, "tray", "linux", "tray-light-panel.png"),
-	linuxDarkPanel: join(buildDir, "tray", "linux", "tray-dark-panel.png"),
 };
 
 /** 本次应用启动的标识：同一进程内重载或重建窗口时不变，renderer 据此区分重新打开应用与界面重载。 */

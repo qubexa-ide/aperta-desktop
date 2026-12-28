@@ -703,7 +703,7 @@ if (!gotSingleLock) {
 			getTray()?.setToolTip(tooltip);
 		});
 
-		// Dock 图标按用户在「设置 → 外观 → 应用图标」里的选择套用（开发态默认图标用 icon-dock.png）。
+		// Dock 图标按用户在「设置 → 外观 → 应用图标」里的选择套用（开发态默认图标沿用 Electron 默认）。
 		if (process.platform === "darwin") applyAppIcon();
 
 		// 默认「对话」项目目录：保证一直存在。

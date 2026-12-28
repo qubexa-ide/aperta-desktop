@@ -12,7 +12,7 @@
   <a href="https://github.com/qubexa-ide/aperta-desktop/releases"><img src="https://img.shields.io/github/v/release/qubexa-ide/aperta-desktop?label=release" alt="Latest release"></a>
   <a href="https://github.com/qubexa-ide/aperta-desktop/tree/HEAD/apps/docs-site"><img src="https://img.shields.io/badge/docs-in%20this%20repository-f06449" alt="Documentation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 license"></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS, Windows, and Linux">
+  <img src="https://img.shields.io/badge/platform-Windows-lightgrey" alt="Windows">
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ It is more than a chat interface: Aperta can inspect a workspace, use tools with
 
 | I want to… | Start with |
 |---|---|
-| Use the desktop app | [Download for macOS, Windows, or Linux](https://github.com/qubexa-ide/aperta-desktop/releases), then follow [installation and first setup](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/index.mdx). |
+| Use the desktop app | [Download for Windows](https://github.com/qubexa-ide/aperta-desktop/releases), then follow [installation and first setup](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/index.mdx). |
 | Use Aperta on a phone | Build the clients in [`apps/mobile`](apps/mobile) — Swift/SwiftUI for iOS and Kotlin Multiplatform for Android. Beta distribution is yours to configure. |
 | Complete a real task | Follow the [first-task walkthrough](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/first-task.mdx). |
 | Understand the product | Read the [product guide](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/product/overview.mdx) and [security and data boundaries](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/reference/security-and-data.mdx). |

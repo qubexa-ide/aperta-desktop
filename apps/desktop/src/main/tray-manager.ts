@@ -7,7 +7,6 @@ import { getMainWindow, showMainWindow, trayIconPaths } from "./window-manager.j
 const log = getAppLogger("tray");
 
 const isWindows = process.platform === "win32";
-const isMac = process.platform === "darwin";
 
 let tray: Tray | null = null;
 let hideToTrayOnClose = true;
@@ -41,26 +40,6 @@ function buildTrayMenu(): Electron.Menu {
 			rebuildTrayContextMenu();
 		},
 	};
-
-	// Mac 不接入 hide-to-tray 分支（close 走 Electron 默认隐藏窗口、应用留 Dock），
-	// 菜单只保留显示/隐藏 + 退出，避免暴露在 Mac 上无效的切换项。
-	if (isMac) {
-		return Menu.buildFromTemplate([
-			toggleItem,
-			{ type: "separator" },
-			{
-				label: mainT("tray.quitVetta"),
-				click: () => {
-					(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
-					if (tray) {
-						tray.destroy();
-						tray = null;
-					}
-					app.quit();
-				},
-			},
-		]);
-	}
 
 	return Menu.buildFromTemplate([
 		toggleItem,
@@ -102,35 +81,17 @@ function readWinTaskbarIsDark(): Promise<boolean> {
 	});
 }
 
-// 系统不提供面板深浅。GNOME 顶栏默认始终是深色，与应用主题无关；其他桌面只能跟随应用主题推断。
-function isLinuxPanelDark(): boolean {
-	const desktops = (process.env.XDG_CURRENT_DESKTOP ?? "").toUpperCase().split(":");
-	return desktops.includes("GNOME") || nativeTheme.shouldUseDarkColors;
-}
-
-// 不要 resize：会丢掉 @2x、.ico 多尺寸和模板标记；Linux 由面板自行缩放，44px 原图在高清屏上才清楚。
+// 不要 resize：会丢掉 .ico 多尺寸。非 Windows 直接给空图，createTray 据此跳过。
 function loadTrayIcon(): Electron.NativeImage {
-	if (isMac) {
-		const image = nativeImage.createFromPath(trayIconPaths.macTemplate);
-		if (!image.isEmpty()) image.setTemplateImage(true);
-		return image;
-	}
-	if (isWindows) {
-		return nativeImage.createFromPath(
-			winTaskbarIsDark ? trayIconPaths.winDarkTaskbar : trayIconPaths.winLightTaskbar,
-		);
-	}
-	return nativeImage.createFromPath(isLinuxPanelDark() ? trayIconPaths.linuxDarkPanel : trayIconPaths.linuxLightPanel);
+	if (!isWindows) return nativeImage.createEmpty();
+	return nativeImage.createFromPath(winTaskbarIsDark ? trayIconPaths.winDarkTaskbar : trayIconPaths.winLightTaskbar);
 }
 
-// macOS 模板图由系统反色，不需要刷新。
 async function refreshTrayIcon(): Promise<void> {
-	if (isMac || !tray) return;
-	if (isWindows) {
-		const next = await readWinTaskbarIsDark();
-		if (next === winTaskbarIsDark || !tray) return;
-		winTaskbarIsDark = next;
-	}
+	if (!tray) return;
+	const next = await readWinTaskbarIsDark();
+	if (next === winTaskbarIsDark || !tray) return;
+	winTaskbarIsDark = next;
 	const image = loadTrayIcon();
 	if (!image.isEmpty()) tray.setImage(image);
 }
@@ -152,26 +113,23 @@ export function createTray(): void {
 	tray.setToolTip("Aperta");
 	tray.setContextMenu(buildTrayMenu());
 
-	if (isWindows) void refreshTrayIcon(); // 首次读取真实任务栏主题
-	if (!isMac && !themeListenerRegistered) {
+	void refreshTrayIcon(); // 首次读取真实任务栏主题
+	if (!themeListenerRegistered) {
 		themeListenerRegistered = true;
 		nativeTheme.on("updated", () => void refreshTrayIcon());
 	}
 
-	// Mac 状态栏惯例：左/右键都由 setContextMenu 默认弹菜单，不另绑 click。
-	// Win/Linux：左键切换主窗口显隐，右键走上下文菜单。
-	if (!isMac) {
-		tray.on("click", () => {
-			const win = getMainWindow();
-			if (!win) return;
-			if (win.isVisible()) {
-				win.hide();
-			} else {
-				showMainWindow();
-			}
-			rebuildTrayContextMenu();
-		});
-	}
+	// 左键切换主窗口显隐，右键走上下文菜单。
+	tray.on("click", () => {
+		const win = getMainWindow();
+		if (!win) return;
+		if (win.isVisible()) {
+			win.hide();
+		} else {
+			showMainWindow();
+		}
+		rebuildTrayContextMenu();
+	});
 }
 
 export function rebuildTrayContextMenu(): void {

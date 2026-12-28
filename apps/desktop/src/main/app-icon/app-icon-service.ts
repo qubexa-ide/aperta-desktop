@@ -69,9 +69,6 @@ export function applyAppIcon(): void {
 		if (image) {
 			dockIconOverridden = true;
 			app.dock?.setIcon(image);
-		} else if (!app.isPackaged) {
-			// 开发态没有我们的 .app 包，Dock 只能手动给图。
-			app.dock?.setIcon(nativeImage.createFromPath(join(buildDir, "icon-dock.png")));
 		} else if (dockIconOverridden) {
 			// 出厂图标由系统按 Assets.car 绘制（Liquid Glass 高光、遮罩随系统版本走），不能自己 setIcon。
 			// 从自定义切回时清掉覆盖，Dock 恢复为包内图标。

@@ -12,7 +12,7 @@
   <a href="https://github.com/qubexa-ide/aperta-desktop/releases"><img src="https://img.shields.io/github/v/release/qubexa-ide/aperta-desktop?label=版本" alt="最新版本"></a>
   <a href="https://github.com/qubexa-ide/aperta-desktop/tree/HEAD/apps/docs-site"><img src="https://img.shields.io/badge/文档-在本仓库-f06449" alt="文档"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/许可-Apache--2.0-blue" alt="Apache-2.0 许可"></a>
-  <img src="https://img.shields.io/badge/平台-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" alt="macOS、Windows 与 Linux">
+  <img src="https://img.shields.io/badge/平台-Windows-lightgrey" alt="Windows">
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ Aperta 把模型、项目文件、本机工具和可复用能力放进同一个�
 
 | 我想要…… | 从这里开始 |
 |---|---|
-| 使用桌面应用 | [下载 macOS、Windows 或 Linux 客户端](https://github.com/qubexa-ide/aperta-desktop/releases)，然后完成[安装与首次设置](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/index.mdx)。 |
+| 使用桌面应用 | [下载 Windows 客户端](https://github.com/qubexa-ide/aperta-desktop/releases)，然后完成[安装与首次设置](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/index.mdx)。 |
 | 在手机上使用 Aperta | 在 [`apps/mobile`](apps/mobile) 里构建客户端——iOS 用 Swift/SwiftUI，Android 用 Kotlin Multiplatform。Beta 分发由你自己配置。 |
 | 跑通一个真实任务 | 跟随[第一个任务教程](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/getting-started/first-task.mdx)。 |
 | 理解产品能力 | 阅读[产品指南](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/product/overview.mdx)和[安全与数据边界](https://github.com/qubexa-ide/aperta-desktop/blob/HEAD/apps/docs-site/content/docs/en/reference/security-and-data.mdx)。 |

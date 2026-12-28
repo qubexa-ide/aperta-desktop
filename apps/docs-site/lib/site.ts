@@ -19,7 +19,7 @@ export const site = {
 	logoPath: "/images/vetta-app-icon.webp",
 	ogImagePath: "/opengraph-image/",
 	applicationCategory: "DeveloperApplication",
-	operatingSystem: "Windows, macOS, Linux",
+	operatingSystem: "Windows",
 } as const;
 
 export const localizedSite = {

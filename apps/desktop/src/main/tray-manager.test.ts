@@ -5,13 +5,15 @@ const state = vi.hoisted(() => ({
 	dark: false,
 	onThemeUpdated: [] as Array<() => void>,
 	shownIcon: "",
+	trayCount: 0,
 }));
 
 vi.mock("electron", () => ({
 	app: { getAppPath: () => process.cwd(), isPackaged: false, quit: vi.fn() },
 	Menu: { buildFromTemplate: vi.fn(() => ({})) },
 	nativeImage: {
-		createFromPath: (path: string) => ({ path, isEmpty: () => false, setTemplateImage: vi.fn() }),
+		createFromPath: (path: string) => ({ path, isEmpty: () => false }),
+		createEmpty: () => ({ path: "", isEmpty: () => true }),
 	},
 	nativeTheme: {
 		get shouldUseDarkColors() {
@@ -21,6 +23,7 @@ vi.mock("electron", () => ({
 	},
 	Tray: class {
 		constructor(image: { path: string }) {
+			state.trayCount += 1;
 			state.shownIcon = image.path;
 		}
 		setImage(image: { path: string }) {
@@ -31,58 +34,58 @@ vi.mock("electron", () => ({
 		on() {}
 	},
 }));
+// 测试机没有（或不该依赖）HKCU 主题键：读取失败时逻辑退回应用主题，由 state.dark 驱动。
+vi.mock("node:child_process", () => ({
+	execFile: (_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null) => void) =>
+		cb(new Error("no registry in tests")),
+}));
 vi.mock("./i18n/index.js", () => ({ mainT: (key: string) => key }));
 vi.mock("./logger.js", () => ({ getAppLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn() }) }));
 vi.mock("./window-manager.js", () => ({
 	getMainWindow: () => null,
 	showMainWindow: vi.fn(),
-	trayIconPaths: { linuxLightPanel: "light-panel", linuxDarkPanel: "dark-panel" },
+	trayIconPaths: { winLightTaskbar: "light-taskbar", winDarkTaskbar: "dark-taskbar" },
 }));
 
 const originalPlatform = process.platform;
-
-async function startOnLinux(desktop: string, dark: boolean) {
-	vi.stubEnv("XDG_CURRENT_DESKTOP", desktop);
-	state.dark = dark;
-	const { createTray } = await import("./tray-manager.js");
-	createTray();
-}
 
 function switchTheme(dark: boolean) {
 	state.dark = dark;
 	for (const listener of state.onThemeUpdated) listener();
 }
 
-describe("Linux tray icon", () => {
+describe("Windows tray icon", () => {
 	beforeEach(() => {
 		vi.resetModules();
 		state.onThemeUpdated = [];
 		state.shownIcon = "";
-		Object.defineProperty(process, "platform", { value: "linux" });
+		state.trayCount = 0;
+		state.dark = false;
+		Object.defineProperty(process, "platform", { value: "win32" });
 	});
 	afterEach(() => {
 		Object.defineProperty(process, "platform", { value: originalPlatform });
-		vi.unstubAllEnvs();
 	});
 
-	it("follows the theme on desktops whose panel follows it", async () => {
-		await startOnLinux("KDE", false);
-		expect(state.shownIcon).toBe("light-panel");
+	it("falls back to the app theme and follows later theme changes", async () => {
+		const { createTray } = await import("./tray-manager.js");
+		createTray();
+		// 启动默认按深色任务栏创建，随后首次读取退回应用主题（light）。
+		expect(state.shownIcon).toBe("dark-taskbar");
+		await vi.waitFor(() => expect(state.shownIcon).toBe("light-taskbar"));
 
 		switchTheme(true);
-		expect(state.shownIcon).toBe("dark-panel");
+		await vi.waitFor(() => expect(state.shownIcon).toBe("dark-taskbar"));
 
 		switchTheme(false);
-		expect(state.shownIcon).toBe("light-panel");
+		await vi.waitFor(() => expect(state.shownIcon).toBe("light-taskbar"));
 	});
 
-	it("stays readable on GNOME's always-dark top bar when the theme is light", async () => {
-		await startOnLinux("ubuntu:GNOME", false);
-		expect(state.shownIcon).toBe("dark-panel");
-
-		switchTheme(true);
-		switchTheme(false);
-		expect(state.shownIcon).toBe("dark-panel");
+	it("creates no tray on non-Windows platforms", async () => {
+		Object.defineProperty(process, "platform", { value: "linux" });
+		const { createTray } = await import("./tray-manager.js");
+		createTray();
+		expect(state.trayCount).toBe(0);
 	});
 });
 
