@@ -1,0 +1,689 @@
+import { type Static, type TSchema } from "@sinclair/typebox";
+import type { ValueError } from "@sinclair/typebox/errors";
+import { Value } from "@sinclair/typebox/value";
+import {
+	PluginCommandNameSchema,
+	PluginCommandNamesSchema,
+	PluginCliProviderManifestSchema,
+	PluginServiceProviderManifestSchema,
+	PluginIdSchema,
+	PluginManifestSchema,
+	PluginMcpServerConfigSchema,
+	PluginMcpServiceServerConfigSchema,
+	PluginSkillPresentationRuleSchema,
+	PluginSkillPresentationSchema,
+	PluginVersionSchema,
+	type PluginAgentManifest,
+	type PluginBrowserManifest,
+	type PluginCliProviderManifest,
+	type PluginServiceProviderManifest,
+	type PluginServiceRuntimeKind,
+	type PluginManifest,
+	type PluginManifestInput,
+	type PluginMcpServerConfig,
+	type PluginSkillPresentation,
+	type PluginSkillPresentationRule,
+	type PluginNetworkManifest,
+	type PluginAppearanceImage,
+	type PluginBackgroundManifest,
+	type PluginOrnamentManifest,
+	type PluginThemeManifest,
+} from "./manifest-schema.js";
+import { PLUGIN_PERMISSIONS, type PluginPermission } from "./permissions.js";
+
+export {
+	PluginAgentManifestSchema,
+	PluginBrowserManifestSchema,
+	PluginCommandNameSchema,
+	PluginCommandNamesSchema,
+	PluginCliProviderManifestSchema,
+	PluginServiceArtifactSchema,
+	PluginServicePlatformSchema,
+	PluginServiceProviderManifestSchema,
+	PluginIdSchema,
+	PluginManifestSchema,
+	PluginMcpHttpServerConfigSchema,
+	PluginMcpServerConfigSchema,
+	PluginMcpStdioServerConfigSchema,
+	PluginMcpServiceServerConfigSchema,
+	PluginSkillPresentationRuleSchema,
+	PluginSkillPresentationSchema,
+	PluginModuleFederationManifestSchema,
+	PluginNetworkManifestSchema,
+	PluginProvidersManifestSchema,
+	PluginPermissionSchema,
+	PluginAppearanceImageSchema,
+	PluginBackgroundManifestSchema,
+	PluginBackgroundSurfaceSchema,
+	PluginOrnamentManifestSchema,
+	PluginThemeManifestSchema,
+	PluginThemePairingSchema,
+	PluginVersionSchema,
+} from "./manifest-schema.js";
+export {
+	PLUGIN_THEME_COLOR_TOKENS,
+	PLUGIN_THEME_SHADOW_TOKENS,
+	PluginThemeFileSchema,
+	parsePluginThemeFile,
+	type PluginThemeColorToken,
+	type PluginThemeFile,
+	type PluginThemeShadowToken,
+	type PluginThemeTokens,
+} from "./theme.js";
+export type {
+	PluginAgentManifest,
+	PluginBrowserManifest,
+	PluginCliProviderManifest,
+	PluginServiceArtifact,
+	PluginServicePlatform,
+	PluginServiceProviderManifest,
+	PluginServiceRuntimeKind,
+	PluginManifest,
+	PluginManifestInput,
+	PluginMcpServerConfig,
+	PluginSkillPresentation,
+	PluginSkillPresentationRule,
+	PluginNetworkManifest,
+	PluginAppearanceImage,
+	PluginBackgroundManifest,
+	PluginBackgroundSurface,
+	PluginOrnamentManifest,
+	PluginThemeManifest,
+	PluginThemePairing,
+} from "./manifest-schema.js";
+export { PLUGIN_PERMISSIONS } from "./permissions.js";
+export type { PluginPermission } from "./permissions.js";
+
+export interface PluginManifestResourceReference {
+	field: string;
+	path: string;
+	kind: "file" | "file-or-directory";
+}
+
+function schemaErrorPath(path: string): string {
+	if (!path) return "";
+	return path
+		.split("/")
+		.slice(1)
+		.map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"))
+		.map((segment) => {
+			if (segment === "") return '[""]';
+			return /^\d+$/.test(segment) ? `[${segment}]` : `.${segment}`;
+		})
+		.join("");
+}
+
+function mostSpecificSchemaError(issue: ValueError): ValueError {
+	const nested = issue.errors.flatMap((iterator) =>
+		[...iterator].map((child) => mostSpecificSchemaError(child)),
+	);
+	const deeper = nested.filter((child) => child.path.length > issue.path.length);
+	if (deeper.length === 0) return issue;
+	return deeper.reduce((best, child) => (child.path.length > best.path.length ? child : best));
+}
+
+function assertSchema<Schema extends TSchema>(
+	schema: Schema,
+	value: unknown,
+	fieldName: string,
+): asserts value is Static<Schema> {
+	if (Value.Check(schema, value)) return;
+	const firstIssue = Value.Errors(schema, value).First();
+	const issue = firstIssue ? mostSpecificSchemaError(firstIssue) : undefined;
+	const location = `${fieldName}${schemaErrorPath(issue?.path ?? "")}`;
+	throw new Error(`Invalid plugin ${location}: ${issue?.message ?? "schema validation failed"}`);
+}
+
+function trimString(value: string): string {
+	return value.trim();
+}
+
+function normalizeStringArray(values: string[] | undefined): string[] {
+	return (values ?? []).map(trimString);
+}
+
+function normalizeOptionalAgentModes(value: string | string[] | undefined): string | string[] | undefined {
+	if (value === undefined) return undefined;
+	return Array.isArray(value) ? normalizeStringArray(value) : trimString(value);
+}
+
+function normalizePermissions(permissions: PluginPermission[] | undefined): PluginPermission[] {
+	return Array.from(new Set(permissions ?? []));
+}
+
+function normalizeAllowedHost(value: string, fieldName: "network" | "browser"): string {
+	const raw = trimString(value).toLowerCase();
+	if (raw === "*") return raw;
+	const wildcard = raw.startsWith("*.");
+	const candidate = wildcard ? raw.slice(2) : raw;
+	if (!candidate || candidate.includes("*") || /[\\/?#@]/.test(candidate)) {
+		throw new Error(`Invalid plugin ${fieldName}.allowedHosts entry: ${value}`);
+	}
+	const unwrapped = candidate.startsWith("[") && candidate.endsWith("]") ? candidate.slice(1, -1) : candidate;
+	if (wildcard && unwrapped.includes(":")) {
+		throw new Error(`Invalid plugin ${fieldName}.allowedHosts entry: ${value}`);
+	}
+	try {
+		const parsed = new URL(`http://${unwrapped.includes(":") ? `[${unwrapped}]` : unwrapped}`);
+		const hostname = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+		if (!hostname || parsed.port || parsed.username || parsed.password) throw new Error("invalid host");
+		return wildcard ? `*.${hostname}` : hostname;
+	} catch {
+		throw new Error(`Invalid plugin ${fieldName}.allowedHosts entry: ${value}`);
+	}
+}
+
+function normalizeNetworkManifest(network: PluginNetworkManifest | undefined): PluginNetworkManifest | undefined {
+	if (!network) return undefined;
+	return { allowedHosts: Array.from(new Set(network.allowedHosts.map((host) => normalizeAllowedHost(host, "network")))) };
+}
+
+function normalizeBrowserManifest(browser: PluginBrowserManifest | undefined): PluginBrowserManifest | undefined {
+	if (!browser) return undefined;
+	return { allowedHosts: Array.from(new Set(browser.allowedHosts.map((host) => normalizeAllowedHost(host, "browser")))) };
+}
+
+function normalizeModuleFederation(
+	moduleFederation: PluginManifestInput["moduleFederation"],
+): PluginManifest["moduleFederation"] {
+	if (!moduleFederation) return undefined;
+	return {
+		remoteName: trimString(moduleFederation.remoteName),
+		expose: trimString(moduleFederation.expose),
+	};
+}
+
+type PluginAppearanceField = "themes" | "backgrounds" | "ornaments";
+
+/** Shared rules of the appearance lists: an empty list counts as undeclared, and ids are unique within a list. */
+function normalizeAppearanceList<Item extends { id: string; label: string }>(
+	field: PluginAppearanceField,
+	items: Item[] | undefined,
+	normalizeItem: (item: Item) => Item,
+): Item[] | undefined {
+	if (!items || items.length === 0) return undefined;
+	const seen = new Set<string>();
+	return items.map((item) => {
+		if (seen.has(item.id)) throw new Error(`Plugin ${field} contains a duplicate id '${item.id}'`);
+		seen.add(item.id);
+		return normalizeItem({ ...item, label: trimString(item.label) });
+	});
+}
+
+function normalizeThemes(themes: PluginManifestInput["themes"]): PluginThemeManifest[] | undefined {
+	return normalizeAppearanceList("themes", themes, (theme) => ({
+		...theme,
+		path: validatePluginRelativePath(trimString(theme.path), "themes.path"),
+	}));
+}
+
+function normalizeAppearanceImage(image: PluginAppearanceImage, field: string): PluginAppearanceImage {
+	if (typeof image === "string") return validatePluginRelativePath(image, field);
+	return {
+		light: validatePluginRelativePath(image.light, `${field}.light`),
+		dark: validatePluginRelativePath(image.dark, `${field}.dark`),
+	};
+}
+
+function normalizeBackgrounds(
+	backgrounds: PluginManifestInput["backgrounds"],
+): PluginBackgroundManifest[] | undefined {
+	return normalizeAppearanceList("backgrounds", backgrounds, (background) => {
+		if (background.fit === "cover" && background.tileSize !== undefined) {
+			throw new Error(`Invalid plugin backgrounds '${background.id}': tileSize only applies to fit "tile"`);
+		}
+		return { ...background, image: normalizeAppearanceImage(background.image, "backgrounds.image") };
+	});
+}
+
+function normalizeOrnaments(ornaments: PluginManifestInput["ornaments"]): PluginOrnamentManifest[] | undefined {
+	return normalizeAppearanceList("ornaments", ornaments, (ornament) => ({
+		...ornament,
+		image: normalizeAppearanceImage(ornament.image, "ornaments.image"),
+	}));
+}
+
+/** A pairing that points nowhere would silently fall back to the host defaults, so it is rejected up front. */
+function assertThemePairings(
+	themes: PluginThemeManifest[] | undefined,
+	backgrounds: PluginBackgroundManifest[] | undefined,
+	ornaments: PluginOrnamentManifest[] | undefined,
+): void {
+	const pages = [
+		["newSession", "new-session"],
+		["chat", "chat"],
+	] as const;
+	for (const { id: themeId, pairing } of themes ?? []) {
+		if (!pairing) continue;
+		for (const [slot, surface] of pages) {
+			const id = pairing[slot];
+			if (id === undefined) continue;
+			const background = backgrounds?.find((candidate) => candidate.id === id);
+			if (!background) {
+				throw new Error(`Invalid plugin themes '${themeId}': pairing.${slot} names an undeclared background '${id}'`);
+			}
+			if (background.surfaces && !background.surfaces.includes(surface)) {
+				throw new Error(
+					`Invalid plugin themes '${themeId}': background '${id}' in pairing.${slot} does not list the surface "${surface}"`,
+				);
+			}
+		}
+		if (pairing.ornament !== undefined && !ornaments?.some((candidate) => candidate.id === pairing.ornament)) {
+			throw new Error(
+				`Invalid plugin themes '${themeId}': pairing.ornament names an undeclared ornament '${pairing.ornament}'`,
+			);
+		}
+	}
+}
+
+/** A plugin either ships code (`entry` + `moduleFederation`) or is a pure appearance pack that ships neither. */
+function assertEntryContract(raw: PluginManifestInput, shipsAppearance: boolean): void {
+	if (raw.entry !== undefined && raw.moduleFederation === undefined) {
+		throw new Error("Invalid plugin manifest: moduleFederation is required when entry is declared");
+	}
+	if (raw.entry === undefined && raw.moduleFederation !== undefined) {
+		throw new Error("Invalid plugin manifest: entry is required when moduleFederation is declared");
+	}
+	if (raw.entry === undefined && !shipsAppearance) {
+		throw new Error(
+			"Invalid plugin manifest: entry is required unless the plugin declares themes, backgrounds or ornaments",
+		);
+	}
+}
+
+function normalizeToolPolicy(
+	toolPolicy: PluginAgentManifest["toolPolicy"],
+): PluginAgentManifest["toolPolicy"] {
+	if (!toolPolicy) return undefined;
+	return {
+		allow: normalizeStringArray(toolPolicy.allow),
+		deny: normalizeStringArray(toolPolicy.deny),
+	};
+}
+
+function normalizeMcpServers(
+	mcpServers: PluginAgentManifest["mcpServers"],
+): PluginAgentManifest["mcpServers"] {
+	if (mcpServers === undefined) return undefined;
+	if (typeof mcpServers === "string") {
+		return validatePluginRelativePath(trimString(mcpServers), "agent.mcpServers");
+	}
+	const result: Record<string, PluginMcpServerConfig> = {};
+	for (const [name, config] of Object.entries(mcpServers)) {
+		result[trimString(name)] = normalizePluginMcpServerConfig(config);
+	}
+	return result;
+}
+
+function normalizeAgentManifest(agent: PluginAgentManifest | undefined): PluginAgentManifest | undefined {
+	if (!agent) return undefined;
+	return {
+		systemPrompt: agent.systemPrompt
+			? {
+					promptPaths: normalizeStringArray(agent.systemPrompt.promptPaths).map((path) =>
+						validatePluginRelativePath(path, "agent.systemPrompt.promptPaths"),
+					),
+				}
+			: undefined,
+		skillPaths: normalizeStringArray(agent.skillPaths).map((path) =>
+			validatePluginRelativePath(path, "agent.skillPaths"),
+		),
+		skillPresentation: normalizeSkillPresentation(agent.skillPresentation),
+		mcpServers: normalizeMcpServers(agent.mcpServers),
+		toolPolicy: normalizeToolPolicy(agent.toolPolicy),
+	};
+}
+
+function normalizeSkillPresentation(
+	presentation: PluginSkillPresentation | undefined,
+): PluginSkillPresentation | undefined {
+	if (!presentation) return undefined;
+	const normalizeRule = (rule: PluginSkillPresentationRule): PluginSkillPresentationRule => ({
+		defaultVisibility: rule.defaultVisibility,
+		surfaces: rule.surfaces ? { ...rule.surfaces } : undefined,
+		displayName: rule.displayName?.trim(),
+		displayDescription: rule.displayDescription?.trim(),
+	});
+	return {
+		defaultVisibility: presentation.defaultVisibility,
+		surfaces: presentation.surfaces ? { ...presentation.surfaces } : undefined,
+		skills: presentation.skills
+			? Object.fromEntries(
+					Object.entries(presentation.skills).map(([name, rule]) => [name.trim(), normalizeRule(rule)]),
+				)
+			: undefined,
+	};
+}
+
+function normalizeCliProviders(providers: PluginCliProviderManifest[] | undefined): PluginCliProviderManifest[] | undefined {
+	if (!providers || providers.length === 0) return undefined;
+	const ids = new Set<string>();
+	return providers.map((provider) => {
+		if (ids.has(provider.id)) throw new Error(`Duplicate CLI provider id: ${provider.id}`);
+		ids.add(provider.id);
+		return {
+			id: provider.id,
+			command: provider.command,
+			probe: provider.probe
+				? { args: provider.probe.args ? [...provider.probe.args] : undefined, timeoutMs: provider.probe.timeoutMs }
+				: undefined,
+			install: {
+				command: provider.install.command,
+				args: provider.install.args ? [...provider.install.args] : undefined,
+				timeoutMs: provider.install.timeoutMs,
+			},
+		};
+	});
+}
+
+function normalizeServiceProviders(
+	providers: PluginServiceProviderManifest[] | undefined,
+): PluginServiceProviderManifest[] | undefined {
+	if (!providers || providers.length === 0) return undefined;
+	const ids = new Set<string>();
+	return providers.map((provider) => {
+		if (ids.has(provider.id)) throw new Error(`Duplicate service provider id: ${provider.id}`);
+		ids.add(provider.id);
+		const runtimeKind: PluginServiceRuntimeKind = provider.runtime.kind ?? "managed-binary";
+		const entry = provider.runtime.entry
+			? validatePluginRelativePath(provider.runtime.entry, `providers.services.${provider.id}.runtime.entry`)
+			: undefined;
+		if (runtimeKind === "host-node" && !entry) {
+			throw new Error(`Host-node service must declare runtime.entry: ${provider.id}`);
+		}
+		const platforms: PluginServiceProviderManifest["runtime"]["platforms"] = {};
+		for (const [platformTag, platform] of Object.entries(provider.runtime.platforms)) {
+			const destinations = new Set<string>();
+			platforms[platformTag] = {
+				executable: validatePluginRelativePath(platform.executable, `providers.services.${provider.id}.executable`),
+				artifacts: platform.artifacts.map((artifact) => {
+					const destination = validatePluginRelativePath(
+						artifact.destination,
+						`providers.services.${provider.id}.artifacts.destination`,
+					);
+					if (destinations.has(destination)) {
+						throw new Error(`Duplicate service artifact destination: ${provider.id}/${platformTag}/${destination}`);
+					}
+					destinations.add(destination);
+					return { ...artifact, destination };
+				}),
+			};
+		}
+		if (Object.keys(platforms).length === 0) {
+			throw new Error(`Service provider must declare at least one platform: ${provider.id}`);
+		}
+		const credentialIds = new Set<string>();
+		const credentials = provider.credentials?.map((credential) => {
+			if (credentialIds.has(credential.id)) throw new Error(`Duplicate service credential id: ${provider.id}/${credential.id}`);
+			credentialIds.add(credential.id);
+			return { id: credential.id, bytes: credential.bytes };
+		});
+		if (provider.health.credentialId && !credentialIds.has(provider.health.credentialId)) {
+			throw new Error(`Unknown service health credential: ${provider.id}/${provider.health.credentialId}`);
+		}
+		const templateDestinations = new Set<string>();
+		const templates = provider.templates?.map((template) => {
+			const source = validatePluginRelativePath(template.source, `providers.services.${provider.id}.templates.source`);
+			const destination = validatePluginRelativePath(
+				template.destination,
+				`providers.services.${provider.id}.templates.destination`,
+			);
+			if (templateDestinations.has(destination)) throw new Error(`Duplicate service template destination: ${provider.id}/${destination}`);
+			templateDestinations.add(destination);
+			return { source, destination, mode: template.mode };
+		});
+		const normalizedRuntime: PluginServiceProviderManifest["runtime"] = {
+			version: provider.runtime.version,
+			platforms,
+			...(runtimeKind === "host-node" ? { kind: runtimeKind, entry } : provider.runtime.kind ? { kind: runtimeKind } : {}),
+		};
+		return {
+			id: provider.id,
+			runtime: normalizedRuntime,
+			credentials,
+			templates,
+			process: {
+				args: provider.process.args ? [...provider.process.args] : undefined,
+				env: provider.process.env ? { ...provider.process.env } : undefined,
+			},
+			health: { ...provider.health },
+		};
+	});
+}
+
+function normalizePluginMcpServerConfig(config: PluginMcpServerConfig): PluginMcpServerConfig {
+	const common = {
+		disabled: config.disabled,
+		autoApprove: config.autoApprove?.map(trimString),
+		startupTimeout: config.startupTimeout,
+		debug: config.debug,
+		displayName: config.displayName,
+		description: config.description,
+		agent_mode: normalizeOptionalAgentModes(config.agent_mode),
+	};
+	if (config.type === "service") {
+		return {
+			type: "service",
+			serviceId: trimString(config.serviceId),
+			path: trimString(config.path),
+			...common,
+		};
+	}
+	if (config.type === "http") {
+		return {
+			type: "http",
+			url: trimString(config.url),
+			headers: config.headers ? { ...config.headers } : undefined,
+			oauthClientId: config.oauthClientId,
+			oauthDeviceFlow: config.oauthDeviceFlow,
+			oauthScopes: config.oauthScopes,
+			...common,
+		};
+	}
+	return {
+		type: config.type,
+		command: trimString(config.command),
+		args: config.args ? [...config.args] : undefined,
+		env: config.env ? { ...config.env } : undefined,
+		cwd: config.cwd,
+		...common,
+	};
+}
+
+export function validatePluginId(id: string): void {
+	if (!Value.Check(PluginIdSchema, id)) {
+		throw new Error("Plugin id must be 1-64 chars: lowercase letters, numbers, dot, underscore, or dash");
+	}
+}
+
+export function validatePluginVersion(version: string): void {
+	if (!Value.Check(PluginVersionSchema, version)) {
+		throw new Error("Plugin version must be 1-64 chars and cannot contain path separators");
+	}
+}
+
+export function validatePluginRelativePath(value: string, fieldName: string): string {
+	if (value.startsWith("/") || /^[a-zA-Z]:/.test(value)) {
+		throw new Error(`Invalid plugin ${fieldName}`);
+	}
+	const parts: string[] = [];
+	for (const part of value.replace(/\\/g, "/").split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part === "..") {
+			if (parts.length === 0) throw new Error(`Invalid plugin ${fieldName}`);
+			parts.pop();
+			continue;
+		}
+		parts.push(part);
+	}
+	const normalized = parts.join("/");
+	if (!normalized) throw new Error(`Invalid plugin ${fieldName}`);
+	return normalized;
+}
+
+export function parsePluginCommandNames(value: unknown): string[] {
+	if (value === undefined) return [];
+	assertSchema(PluginCommandNamesSchema, value, "commands");
+	return Array.from(new Set(value));
+}
+
+/** @deprecated agent_mode 已无任何运行时语义（ADR-0071），保留仅为容忍既有 manifest。 */
+export function normalizePluginAgentModes(value: unknown): string[] | undefined {
+	if (value === undefined || value === null) return undefined;
+	const values = Array.isArray(value) ? value : [value];
+	const modes = values.map((item) => String(item).trim()).filter(Boolean);
+	return modes.length > 0 ? modes : undefined;
+}
+
+export function parsePluginMcpServerConfig(name: string, raw: unknown): PluginMcpServerConfig {
+	assertSchema(PluginMcpServerConfigSchema, raw, `MCP server '${name}'`);
+	return normalizePluginMcpServerConfig(raw);
+}
+
+export function isPluginPassthroughIconRef(icon: string): boolean {
+	return (
+		icon.startsWith("http://") ||
+		icon.startsWith("https://") ||
+		/^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(icon)
+	);
+}
+
+export function isPluginPackagedIconPath(icon: string): boolean {
+	return !isPluginPassthroughIconRef(icon);
+}
+
+export function parsePluginManifest(raw: unknown): PluginManifest {
+	if (typeof raw === "object" && raw !== null && "runtime" in raw) {
+		throw new Error(
+			'Invalid plugin manifest.runtime: runtime selection is unsupported; plugins use Module Federation.',
+		);
+	}
+	assertSchema(PluginManifestSchema, raw, "manifest");
+	const themes = normalizeThemes(raw.themes);
+	const backgrounds = normalizeBackgrounds(raw.backgrounds);
+	const ornaments = normalizeOrnaments(raw.ornaments);
+	assertThemePairings(themes, backgrounds, ornaments);
+	assertEntryContract(raw, Boolean(themes ?? backgrounds ?? ornaments));
+	const commands = parsePluginCommandNames(raw.commands);
+	const icon = raw.icon === undefined ? undefined : trimString(raw.icon);
+	const permissions = normalizePermissions(raw.permissions);
+	const network = normalizeNetworkManifest(raw.network);
+	const browser = normalizeBrowserManifest(raw.browser);
+	if (permissions.includes("network.fetch") && !network) {
+		throw new Error("Plugin network.allowedHosts is required with network.fetch");
+	}
+	const browserPermissions = permissions.filter((permission) => permission.startsWith("browser."));
+	if (browserPermissions.length > 0 && !browser) {
+		throw new Error("Plugin browser.allowedHosts is required with browser permissions");
+	}
+	if (permissions.includes("browser.interact") && !permissions.includes("browser.read")) {
+		throw new Error("Plugin browser.interact requires browser.read");
+	}
+	const normalizedServices = raw.providers ? normalizeServiceProviders(raw.providers.services) : undefined;
+	for (const [name, server] of Object.entries(raw.agent?.mcpServers && typeof raw.agent.mcpServers !== "string" ? raw.agent.mcpServers : {})) {
+		if (server.type === "service" && !normalizedServices?.some((service) => service.id === server.serviceId)) {
+			throw new Error(`Plugin MCP server '${name}' references unknown service '${server.serviceId}'`);
+		}
+	}
+	return {
+		id: raw.id,
+		name: trimString(raw.name),
+		version: raw.version,
+		pluginApiVersion: trimString(raw.pluginApiVersion),
+		entry: raw.entry === undefined ? undefined : validatePluginRelativePath(trimString(raw.entry), "entry"),
+		moduleFederation: normalizeModuleFederation(raw.moduleFederation),
+		themes,
+		backgrounds,
+		ornaments,
+		agent: normalizeAgentManifest(raw.agent),
+		providers: raw.providers
+			? {
+					cli: normalizeCliProviders(raw.providers.cli),
+					services: normalizedServices,
+				}
+			: undefined,
+		styles: normalizeStringArray(raw.styles).map((style) => validatePluginRelativePath(style, "styles")),
+		permissions,
+		network,
+		browser,
+		commands: commands.length > 0 ? commands : undefined,
+		description: raw.description,
+		author: raw.author,
+		icon:
+			icon === undefined || isPluginPassthroughIconRef(icon)
+				? icon
+				: validatePluginRelativePath(icon, "icon"),
+		guidingWords: raw.guidingWords?.map(trimString),
+		defaultLocale: raw.defaultLocale ?? "en",
+		contributionMode: raw.contributionMode
+			? { hardIsolation: raw.contributionMode.hardIsolation === true }
+			: undefined,
+		agent_mode: normalizePluginAgentModes(raw.agent_mode),
+	};
+}
+
+export function listPluginManifestResources(
+	manifest: PluginManifest,
+): PluginManifestResourceReference[] {
+	const resources: PluginManifestResourceReference[] = [];
+	if (manifest.entry) resources.push({ field: "entry", path: manifest.entry, kind: "file" });
+	for (const theme of manifest.themes ?? []) {
+		resources.push({ field: "themes.path", path: theme.path, kind: "file" });
+	}
+	for (const field of ["backgrounds", "ornaments"] as const) {
+		for (const { image } of manifest[field] ?? []) {
+			const paths = typeof image === "string" ? [image] : [image.light, image.dark];
+			for (const path of paths) resources.push({ field: `${field}.image`, path, kind: "file" });
+		}
+	}
+	for (const stylePath of manifest.styles ?? []) {
+		resources.push({ field: "styles", path: stylePath, kind: "file" });
+	}
+	if (manifest.icon && isPluginPackagedIconPath(manifest.icon)) {
+		resources.push({ field: "icon", path: manifest.icon, kind: "file" });
+	}
+	for (const promptPath of manifest.agent?.systemPrompt?.promptPaths ?? []) {
+		resources.push({ field: "agent.systemPrompt.promptPaths", path: promptPath, kind: "file-or-directory" });
+	}
+	for (const skillPath of manifest.agent?.skillPaths ?? []) {
+		resources.push({ field: "agent.skillPaths", path: skillPath, kind: "file-or-directory" });
+	}
+	if (typeof manifest.agent?.mcpServers === "string") {
+		resources.push({ field: "agent.mcpServers", path: manifest.agent.mcpServers, kind: "file" });
+	}
+	for (const service of manifest.providers?.services ?? []) {
+		for (const template of service.templates ?? []) {
+			resources.push({ field: `providers.services.${service.id}.templates.source`, path: template.source, kind: "file" });
+		}
+	}
+	return resources;
+}
+
+function parseApiVersion(value: string): readonly [number, number, number] | undefined {
+	const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
+	if (!match) return undefined;
+	return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareApiVersions(
+	left: readonly [number, number, number],
+	right: readonly [number, number, number],
+): number {
+	for (let index = 0; index < left.length; index += 1) {
+		if (left[index] !== right[index]) return left[index] - right[index];
+	}
+	return 0;
+}
+
+export function isPluginApiCompatible(hostVersion: string, range: string): boolean {
+	const host = parseApiVersion(hostVersion);
+	if (!host) return false;
+	const normalized = range.trim();
+	const exact = parseApiVersion(normalized);
+	if (exact) return exact[0] === host[0] && compareApiVersions(host, exact) >= 0;
+	const caret = normalized.startsWith("^") ? parseApiVersion(normalized.slice(1)) : undefined;
+	if (caret) return caret[0] === host[0] && compareApiVersions(host, caret) >= 0;
+	if (normalized === `^${host[0]}` || normalized === `${host[0]}.x`) return true;
+	const minimum = normalized.startsWith(">=") ? parseApiVersion(normalized.slice(2)) : undefined;
+	return minimum !== undefined && compareApiVersions(host, minimum) >= 0;
+}

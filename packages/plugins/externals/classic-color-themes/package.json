@@ -1,0 +1,12 @@
+{
+	"name": "@aperta/plugin-classic-color-themes",
+	"version": "0.2.0",
+	"private": true,
+	"scripts": {
+		"check": "vetta-plugin validate",
+		"pack": "vetta-plugin pack"
+	},
+	"devDependencies": {
+		"@aperta-org/plugin-vite": "workspace:*"
+	}
+}

@@ -1,0 +1,511 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type RuntimeHost, runtimeError } from "@aperta/runtime-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { onConversationListChanged } from "./conversation-list-events.js";
+import { type DesktopConversationError, DesktopConversationService } from "./desktop-conversation-service.js";
+import { readSessionSwarm } from "./session-swarm-store.js";
+
+const experimental = vi.hoisted((): { swarm?: boolean } => ({}));
+
+vi.mock("../logger.js", () => ({
+	getAppLogger: () => ({
+		debug: () => undefined,
+		error: () => undefined,
+		info: () => undefined,
+		warn: () => undefined,
+	}),
+}));
+
+vi.mock("../app-monitor/app-monitor-service.js", () => ({
+	monitorRuntimeSession: () => undefined,
+}));
+
+vi.mock("../ipc/fs.js", () => ({
+	allowProjectRoot: () => undefined,
+	DEFAULT_CONVERSATION_CWD: "C:/vetta/conversation",
+	DEFAULT_CONVERSATION_SESSION_DIR: "C:/vetta/conversation/.vetta/sessions",
+	DEFAULT_IM_CONVERSATION_CWD: "C:/vetta/im",
+	DEFAULT_IM_CONVERSATION_SESSION_DIR: "C:/vetta/im/.vetta/sessions",
+	KB_PROCESSING_CWD: "C:/vetta/knowledge",
+	KB_PROCESSING_SESSION_DIR: "C:/vetta/knowledge/.vetta/sessions",
+	readDesktopConfig: async () => ({
+		defaultAgentMode: "work",
+		defaultExecutionMode: "sandbox",
+		experimental: { ...experimental },
+	}),
+}));
+
+vi.mock("../plugins/plugin-catalog.js", () => ({
+	pluginAgentContributionService: {
+		buildRuntimeConfig: () => undefined,
+	},
+}));
+
+vi.mock("../runtime.js", () => ({
+	getSharedRuntime: () => {
+		throw new Error("Unexpected shared runtime access in unit test");
+	},
+}));
+
+vi.mock("../sandbox/capability.js", () => ({
+	assertSandboxAvailableForMode: async () => undefined,
+}));
+
+const temporaryRoots: string[] = [];
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+	let resolvePromise: ((value: T) => void) | undefined;
+	const promise = new Promise<T>((resolve) => {
+		resolvePromise = resolve;
+	});
+	return {
+		promise,
+		resolve: (value) => resolvePromise?.(value),
+	};
+}
+
+afterEach(async () => {
+	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("DesktopConversationService session access", () => {
+	it("starts first-message auto-title when the turn is accepted without waiting for the assistant", async () => {
+		const promptResult = deferred<{ status: "completed" }>();
+		const autoTitleResult = deferred<string | null>();
+		let sessionEventHandler: ((event: { type: "session.lifecycle"; phase: "agent_start" }) => void) | undefined;
+		const unsubscribe = vi.fn();
+		const runtime = {
+			getMessages: vi.fn(() => []),
+			getSessionPath: vi.fn(() => "C:/sessions/session-1.conversation.jsonl"),
+			subscribe: vi.fn((_sessionId, handler) => {
+				sessionEventHandler = handler;
+				return unsubscribe;
+			}),
+			prompt: vi.fn(() => promptResult.promise),
+			invokeSessionExtension: vi.fn(() => autoTitleResult.promise),
+			renameSessionById: vi.fn(async () => {}),
+		} as unknown as RuntimeHost;
+		const changedEvents: Array<{ cwd: string; sessionPath: string }> = [];
+		const stopListening = onConversationListChanged((event) => changedEvents.push(event));
+		const service = new DesktopConversationService(runtime);
+
+		try {
+			const turn = service.promptInteractiveSession(
+				"session-1",
+				{ text: "Explain the retry policy" },
+				"C:/workspace",
+			);
+			expect(runtime.invokeSessionExtension).not.toHaveBeenCalled();
+
+			sessionEventHandler?.({ type: "session.lifecycle", phase: "agent_start" });
+			expect(runtime.invokeSessionExtension).toHaveBeenCalledWith(
+				"session-1",
+				expect.objectContaining({ extensionId: "coding-agent.session-assistance" }),
+				{ userText: "Explain the retry policy", assistantText: "" },
+			);
+
+			autoTitleResult.resolve("Retry policy");
+			await vi.waitFor(() => {
+				expect(changedEvents).toEqual([
+					{ cwd: "C:/workspace", sessionPath: "C:/sessions/session-1.conversation.jsonl" },
+				]);
+			});
+
+			// The title task has completed while the agent turn is still unresolved.
+			expect(unsubscribe).toHaveBeenCalledOnce();
+			promptResult.resolve({ status: "completed" });
+			await expect(turn).resolves.toEqual({ status: "completed" });
+		} finally {
+			stopListening();
+		}
+	});
+
+	it("does not auto-title a session that already has messages", async () => {
+		const runtime = {
+			getMessages: vi.fn(() => [{ role: "user" }]),
+			getSessionPath: vi.fn(() => "C:/sessions/session-1.conversation.jsonl"),
+			subscribe: vi.fn(),
+			prompt: vi.fn(async () => ({ status: "completed" as const })),
+			invokeSessionExtension: vi.fn(),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		await expect(
+			service.promptInteractiveSession("session-1", { text: "Second question" }, "C:/workspace"),
+		).resolves.toEqual({ status: "completed" });
+		expect(runtime.subscribe).not.toHaveBeenCalled();
+		expect(runtime.invokeSessionExtension).not.toHaveBeenCalled();
+	});
+
+	it("adds host capabilities to listed sessions", async () => {
+		const cwd = await createTemporaryRoot();
+		const sessionPath = join(cwd, "session.jsonl");
+		const listSessions = vi.fn(async () => [
+			{
+				id: "session-1",
+				path: sessionPath,
+				cwd,
+				firstMessage: "hello",
+				modifiedAt: 1,
+			},
+		]);
+		const resolveSessionAccess = vi.fn(async () => ({
+			readHistory: true,
+			resume: false,
+			rename: true,
+			delete: true,
+		}));
+		const runtime = { listSessions, resolveSessionAccess } as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		expect(await service.listSessions(cwd)).toEqual([
+			expect.objectContaining({
+				id: "session-1",
+				access: {
+					readHistory: true,
+					resume: false,
+					rename: true,
+					delete: true,
+				},
+			}),
+		]);
+		expect(resolveSessionAccess).toHaveBeenCalledWith(sessionPath);
+	});
+
+	it("lists sessions only after the Agent Team retirement has moved member records away", async () => {
+		const cwd = await createTemporaryRoot();
+		const ordinaryPath = join(cwd, "ordinary.conversation.jsonl");
+		const listSessions = vi.fn(async () => [
+			{ id: "ordinary", path: ordinaryPath, cwd, firstMessage: "hello", modifiedAt: 1 },
+		]);
+		const resolveSessionAccess = vi.fn(async () => ({
+			readHistory: true,
+			resume: true,
+			rename: true,
+			delete: true,
+		}));
+		const runtime = { listSessions, resolveSessionAccess } as unknown as RuntimeHost;
+		let finishRetirement!: () => void;
+		const retired = new Promise<void>((resolve) => {
+			finishRetirement = resolve;
+		});
+		const service = new DesktopConversationService(runtime, () => retired);
+
+		const listed = service.listSessions(cwd);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(listSessions).not.toHaveBeenCalled();
+
+		finishRetirement();
+		await expect(listed).resolves.toEqual([expect.objectContaining({ id: "ordinary" })]);
+		expect(resolveSessionAccess).toHaveBeenCalledWith(ordinaryPath);
+	});
+
+	it("rejects history-only sessions before handing them to the interactive backend", async () => {
+		const root = await createTemporaryRoot();
+		const sessionPath = join(root, "readonly.conversation.jsonl");
+		await writeFile(sessionPath, "{}\n", "utf8");
+		const runtime = {
+			resolveSessionAccess: vi.fn(async () => ({
+				readHistory: true,
+				resume: false,
+				rename: true,
+				delete: true,
+			})),
+			createSession: vi.fn(),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const error = await service.openSession(sessionPath, "sandbox", "interactive").catch((reason: unknown) => reason);
+		expect(error).toMatchObject<Partial<DesktopConversationError>>({ code: "SESSION_READ_ONLY" });
+		expect(runtime.createSession).not.toHaveBeenCalled();
+	});
+
+	it("maps session ownership conflicts by runtime code instead of error name", async () => {
+		const cwd = await createTemporaryRoot();
+		const runtime = {
+			createSession: vi.fn(async () => {
+				throw runtimeError("SESSION_LOCKED", "this message may change", false);
+			}),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const error = await service.createSession({ cwd }, "other", "interactive").catch((reason: unknown) => reason);
+		expect(error).toMatchObject<Partial<DesktopConversationError>>({ code: "SESSION_LOCKED" });
+	});
+
+	it("maps concurrent turns by runtime code instead of error message", async () => {
+		const runtime = {
+			getState: vi.fn(() => ({ isStreaming: false })),
+			getMessages: vi.fn(() => []),
+			prompt: vi.fn(async () => {
+				throw runtimeError("SESSION_BUSY", "unrelated wording", true);
+			}),
+			abort: vi.fn(async () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const error = await service
+			.runTurn({
+				session: {
+					sessionId: "session-1",
+					sessionPath: "C:/sessions/session-1.conversation.jsonl",
+					cwd: "C:/workspace",
+					listCwd: "C:/workspace",
+					source: "interactive",
+				},
+				prompt: { text: "hello" },
+				timeoutMs: 1_000,
+			})
+			.catch((reason: unknown) => reason);
+		expect(error).toMatchObject<Partial<DesktopConversationError>>({ code: "SESSION_BUSY" });
+	});
+
+	it("preserves structured provider diagnostics when a turn is rejected", async () => {
+		const runtime = {
+			getState: vi.fn(() => ({ isStreaming: false })),
+			getMessages: vi.fn(() => []),
+			prompt: vi.fn(async () => {
+				throw runtimeError("INTERNAL_ERROR", "quota exhausted", false, "provider", {
+					statusCode: 402,
+					provider: "deepseek",
+					modelId: "deepseek-chat",
+					providerCode: "insufficient_quota",
+				});
+			}),
+			abort: vi.fn(async () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const error = await service
+			.runTurn({
+				session: {
+					sessionId: "session-1",
+					sessionPath: "C:/sessions/session-1.conversation.jsonl",
+					cwd: "C:/workspace",
+					listCwd: "C:/workspace",
+					source: "interactive",
+				},
+				prompt: { text: "hello" },
+				timeoutMs: 1_000,
+			})
+			.catch((reason: unknown) => reason);
+
+		expect(error).toMatchObject({
+			code: "TURN_FAILED",
+			details: {
+				code: "INTERNAL_ERROR",
+				retryable: false,
+				origin: "provider",
+				details: { statusCode: 402, provider: "deepseek", modelId: "deepseek-chat" },
+			},
+		});
+	});
+
+	it("preserves structured failures returned as a prompt receipt", async () => {
+		const runtime = {
+			getState: vi.fn(() => ({ isStreaming: false })),
+			getMessages: vi.fn(() => []),
+			prompt: vi.fn(async () => ({
+				status: "failed" as const,
+				turnId: "turn-1",
+				error: {
+					code: "AI_AUTHENTICATION_FAILED",
+					message: "provider authentication failed",
+					retryable: false,
+					origin: "provider" as const,
+					details: { provider: "openai" },
+				},
+			})),
+			abort: vi.fn(async () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const error = await service
+			.runTurn({
+				session: {
+					sessionId: "session-1",
+					sessionPath: "C:/sessions/session-1.jsonl",
+					cwd: "C:/workspace",
+					listCwd: "C:/workspace",
+					source: "interactive",
+				},
+				prompt: { text: "hello" },
+				timeoutMs: 1_000,
+			})
+			.catch((reason: unknown) => reason);
+
+		expect(error).toMatchObject({
+			code: "TURN_FAILED",
+			details: {
+				code: "AI_AUTHENTICATION_FAILED",
+				retryable: false,
+				origin: "provider",
+				details: { provider: "openai" },
+			},
+		});
+	});
+
+	it("runs manual context compaction through the RuntimeHost control port", async () => {
+		const compactSessionContext = vi.fn(async () => ({
+			summary: "summary",
+			firstKeptEntryId: "entry-2",
+			tokensBefore: 91_000,
+		}));
+		const runtime = {
+			getState: vi.fn(() => ({ contextTokens: 91_000, contextWindow: 100_000 })),
+			compactSessionContext,
+			abortSessionContextCompaction: vi.fn(),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		const result = await service.compactSessionContext(
+			{
+				sessionId: "session-1",
+				sessionPath: "C:/sessions/session-1.conversation.jsonl",
+				cwd: "C:/workspace",
+				listCwd: "C:/workspace",
+				source: "debug",
+			},
+			"preserve decisions",
+		);
+
+		expect(result).toMatchObject({ tokensBefore: 91_000, firstKeptEntryId: "entry-2" });
+		expect(compactSessionContext).toHaveBeenCalledWith("session-1", {
+			customInstructions: "preserve decisions",
+		});
+	});
+});
+
+describe("DesktopConversationService session identity", () => {
+	function createRuntime(sessionPath: string): RuntimeHost {
+		return {
+			createSession: vi.fn(async () => ({ sessionId: "session-1" })),
+			getSessionPath: vi.fn(() => sessionPath),
+			subscribe: vi.fn(() => () => undefined),
+		} as unknown as RuntimeHost;
+	}
+
+	it("offers the swarm to new interactive sessions unless the user turned it off, and fixes it per session", async () => {
+		const cwd = await createTemporaryRoot();
+		const defaultPath = join(cwd, "default.conversation.jsonl");
+		const defaultRuntime = createRuntime(defaultPath);
+		await new DesktopConversationService(defaultRuntime).createSession({ cwd }, "other", "interactive");
+		expect(await readSessionSwarm(defaultPath)).toBe(true);
+		expect(vi.mocked(defaultRuntime.createSession).mock.calls[0]?.[0]?.agent?.sessionConfiguration).toMatchObject({
+			swarm: { maxActiveWorkers: 5 },
+		});
+
+		experimental.swarm = false;
+		const offPath = join(cwd, "off.conversation.jsonl");
+		await new DesktopConversationService(createRuntime(offPath)).createSession({ cwd }, "other", "interactive");
+
+		experimental.swarm = true;
+		try {
+			const onPath = join(cwd, "on.conversation.jsonl");
+			const onRuntime = createRuntime(onPath);
+			await new DesktopConversationService(onRuntime).createSession({ cwd }, "other", "interactive");
+			const automationPath = join(cwd, "automation.conversation.jsonl");
+			await new DesktopConversationService(createRuntime(automationPath)).createSession(
+				{ cwd },
+				"other",
+				"automation",
+			);
+
+			expect(await readSessionSwarm(offPath)).toBe(false);
+			expect(await readSessionSwarm(onPath)).toBe(true);
+			expect(await readSessionSwarm(automationPath)).toBe(false);
+			const created = vi.mocked(onRuntime.createSession).mock.calls[0]?.[0];
+			expect(created?.agent?.sessionConfiguration).toMatchObject({ swarm: { maxActiveWorkers: 5 } });
+		} finally {
+			delete experimental.swarm;
+		}
+	});
+
+	it("reopens a session started as an agent as a plain conversation after agent profiles were retired", async () => {
+		const cwd = await createTemporaryRoot();
+		const sessionPath = join(cwd, "session-1.conversation.jsonl");
+		await writeFile(sessionPath, "{}\n", "utf8");
+		// What the retired binding store left next to the session: nothing reads it any more.
+		await writeFile(
+			join(cwd, "agent-bindings.json"),
+			JSON.stringify({ "session-1.conversation": "agent-1" }),
+			"utf8",
+		);
+		const runtime = createRuntime(sessionPath);
+		const service = new DesktopConversationService(runtime);
+
+		const session = await service.createSession({ cwd, sessionPath }, "other", "interactive");
+
+		expect(session).toEqual({
+			sessionId: "session-1",
+			sessionPath,
+			cwd,
+			listCwd: cwd,
+			source: "interactive",
+		});
+		const created = vi.mocked(runtime.createSession).mock.calls[0]?.[0];
+		expect(created?.agent?.sessionConfiguration).not.toHaveProperty("systemPromptVolatileAddon");
+		expect(created?.agent?.sessionConfiguration).not.toHaveProperty("agentConfiguration");
+	});
+});
+
+describe("DesktopConversationService remote projects", () => {
+	it("opens a remote project in full-access even when the user's default is sandbox", async () => {
+		// 沙箱只约束本机进程。带着 sandbox 进入远程会话，读写与命令工具会整组消失且不报错。
+		const root = await createTemporaryRoot();
+		const createSession = vi.fn(async () => ({ sessionId: "session-1" }));
+		const runtime = {
+			createSession,
+			getSessionPath: vi.fn(() => join(root, "session-1.jsonl")),
+			subscribe: vi.fn(() => () => undefined),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+
+		await service.createSession({ cwd: "ssh://host-1/srv/app", executionMode: "sandbox" }, "other", "interactive");
+
+		expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ executionMode: "full-access" }));
+	});
+
+	it("notifies session list listeners immediately after forking a remote session", async () => {
+		const root = await createTemporaryRoot();
+		const forkedPath = join(root, "forked-session.conversation.jsonl");
+		await writeFile(
+			forkedPath,
+			`${JSON.stringify({ recordType: "conversation.header", schemaVersion: 2, sessionId: "fork-1", createdAt: 1, cwd: "ssh://host-1/srv/app" })}\n`,
+			"utf8",
+		);
+		const forkCalls: Array<{ sessionId: string; entryId: string }> = [];
+		const runtime = {
+			forkSession: async (sessionId: string, entryId: string) => {
+				forkCalls.push({ sessionId, entryId });
+				return { path: forkedPath, text: "hello" };
+			},
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+		const events: Array<{ cwd: string; sessionPath: string }> = [];
+		const unsubscribe = onConversationListChanged((event) => {
+			events.push({ cwd: event.cwd, sessionPath: event.sessionPath });
+		});
+
+		try {
+			const result = await service.forkSession("session-1", "entry-1", "ssh://host-1/srv/app");
+			expect(result).toEqual({ path: forkedPath, text: "hello" });
+			expect(forkCalls).toEqual([{ sessionId: "session-1", entryId: "entry-1" }]);
+			expect(events).toEqual([{ cwd: "ssh://host-1/srv/app", sessionPath: forkedPath }]);
+
+			events.length = 0;
+			await service.forkSession("session-1", "entry-1");
+			expect(events).toEqual([{ cwd: "ssh://host-1/srv/app", sessionPath: forkedPath }]);
+		} finally {
+			unsubscribe();
+		}
+	});
+});
+
+async function createTemporaryRoot(): Promise<string> {
+	const root = await mkdtemp(join(tmpdir(), "vetta-desktop-session-access-"));
+	temporaryRoots.push(root);
+	return root;
+}

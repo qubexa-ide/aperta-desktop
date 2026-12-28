@@ -1,0 +1,12 @@
+export function resolveBuildResourceFilters(families) {
+	const filters = new Set(["pet/**/*", "app-icons/*.png"]);
+	if (families.has("win32")) {
+		filters.add("icon.ico");
+		// file-transfer.ts 使用 PNG 作为可缩放的原生拖拽图标。
+		filters.add("icon.png");
+		filters.add("tray/win/*.ico");
+		// Windows 的 SSH_ASKPASS 必须是真 .exe，见 src/main/ssh/askpass-forwarder。
+		filters.add("askpass/*.exe");
+	}
+	return [...filters];
+}

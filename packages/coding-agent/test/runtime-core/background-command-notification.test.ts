@@ -1,0 +1,172 @@
+import type { BackgroundCommandSnapshot } from "@aperta/runtime-tools";
+import { describe, expect, it } from "vitest";
+import { readCodingAgentBackgroundTasksObservation } from "../../src/execution/background/background-work-session-extension-contract.js";
+import {
+	buildCodingAgentBackgroundCommandNotification,
+	readCodingAgentBackgroundTaskNotification,
+} from "../../src/execution/background/notification.js";
+
+function task(overrides: Partial<BackgroundCommandSnapshot>): BackgroundCommandSnapshot {
+	return {
+		id: "b1",
+		command: "npm run build",
+		cwd: "/workspace",
+		status: "completed",
+		outputFile: "/tmp/task.log",
+		exitCode: 0,
+		startedAt: 1,
+		endedAt: 2,
+		tail: "",
+		...overrides,
+	};
+}
+
+describe("Coding Agent background command notification", () => {
+	it("formats a completed command for model context", () => {
+		const completed: BackgroundCommandSnapshot = {
+			id: "b1",
+			command: "echo done",
+			cwd: "C:/workspace",
+			status: "completed",
+			outputFile: "C:/tmp/task.log",
+			exitCode: 0,
+			startedAt: 1,
+			endedAt: 2,
+			toolCallId: "tool-call-1",
+			tail: "done",
+		};
+		expect(buildCodingAgentBackgroundCommandNotification(completed)).toContain("<status>completed</status>");
+	});
+
+	it("retains caller cancellation guidance in the product layer", () => {
+		const stopped: BackgroundCommandSnapshot = {
+			id: "b2",
+			command: "server",
+			cwd: "C:/workspace",
+			status: "killed",
+			outputFile: "C:/tmp/task.log",
+			exitCode: undefined,
+			startedAt: 1,
+			endedBy: "caller",
+			tail: "",
+		};
+		expect(buildCodingAgentBackgroundCommandNotification(stopped)).toContain("The user manually stopped");
+	});
+
+	it("explains automatic termination when an auto-promoted task exceeds its time limit", () => {
+		const timedOut: BackgroundCommandSnapshot = {
+			id: "b4",
+			command: "grep -rn needle ./src",
+			cwd: "/workspace",
+			status: "killed",
+			outputFile: "/tmp/task.log",
+			exitCode: undefined,
+			startedAt: 1,
+			endedAt: 2,
+			endedBy: "timeout",
+			tail: "",
+		};
+		const notice = buildCodingAgentBackgroundCommandNotification(timedOut);
+		expect(notice).toContain("<ended-by>timeout</ended-by>");
+		expect(notice).toContain("exceeding the auto-promoted background time limit");
+		expect(notice).toContain("run_in_background: true");
+		expect(readCodingAgentBackgroundTaskNotification(notice)).toMatchObject({
+			command: "grep -rn needle ./src",
+			outcome: "killed",
+		});
+
+		const read = readCodingAgentBackgroundTasksObservation({
+			type: "session.extension",
+			extensionId: "coding-agent.background-work",
+			event: "tasks.changed",
+			payload: [timedOut],
+		} as never);
+		expect(read).toMatchObject([timedOut]);
+	});
+
+	it("reports leftover processes as exited rather than with an exit code they never had", () => {
+		const exited: BackgroundCommandSnapshot = {
+			id: "b3",
+			command: "nohup server &",
+			cwd: "/workspace",
+			status: "completed",
+			outputFile: "/tmp/task.log",
+			exitCode: undefined,
+			startedAt: 1,
+			endedAt: 2,
+			tail: "",
+			kind: "detached-process",
+			processGroupId: 4242,
+		};
+		const text = buildCodingAgentBackgroundCommandNotification(exited);
+		expect(text).toContain("exited (all processes it left running have ended)");
+		expect(text).not.toContain("exit code 0");
+	});
+
+	it("lets detached-process snapshots through the host observation boundary", () => {
+		const tasks = [
+			{
+				id: "b1",
+				command: "sleep 30 &",
+				cwd: "/workspace",
+				status: "completed",
+				outputFile: "/tmp/b1.log",
+				startedAt: 1,
+				tail: "",
+				exitCode: 0,
+				detachedTaskId: "b2",
+			},
+			{
+				id: "b2",
+				command: "sleep 30 &",
+				cwd: "/workspace",
+				status: "running",
+				outputFile: "/tmp/b2.log",
+				startedAt: 2,
+				tail: "",
+				kind: "detached-process",
+				processGroupId: 4242,
+			},
+		];
+		const read = readCodingAgentBackgroundTasksObservation({
+			type: "session.extension",
+			extensionId: "coding-agent.background-work",
+			event: "tasks.changed",
+			payload: tasks,
+		} as never);
+		expect(read).toMatchObject(tasks);
+	});
+
+	it.each([
+		["a completed command", task({}), { command: "npm run build", outcome: "completed", exitCode: 0 }],
+		["a failed command", task({ status: "failed", exitCode: 2 }), { outcome: "failed", exitCode: 2 }],
+		[
+			"a command the user stopped",
+			task({ status: "killed", exitCode: undefined, endedBy: "caller" }),
+			{ outcome: "stopped" },
+		],
+		[
+			"a command that was killed",
+			task({ status: "killed", exitCode: undefined, endedBy: "agent" }),
+			{ outcome: "killed" },
+		],
+		[
+			"leftover processes that exited",
+			task({ kind: "detached-process", exitCode: undefined, command: "nohup server &" }),
+			{ command: "nohup server &", outcome: "completed" },
+		],
+		[
+			"a command with quotes in it",
+			task({ command: 'echo "a" && echo "b"' }),
+			{ command: 'echo "a" && echo "b"', outcome: "completed", exitCode: 0 },
+		],
+	] as const)("reads back which command ended and how for %s", (_label, snapshot, expected) => {
+		const read = readCodingAgentBackgroundTaskNotification(buildCodingAgentBackgroundCommandNotification(snapshot));
+		expect(read).toMatchObject(expected);
+		if (!("exitCode" in expected)) expect(read?.exitCode).toBeUndefined();
+	});
+
+	it("does not read text that is not a background task notice", () => {
+		expect(readCodingAgentBackgroundTaskNotification("Subagent finished")).toBeUndefined();
+	});
+});

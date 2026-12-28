@@ -1,0 +1,225 @@
+#ifndef AppVersion
+  #error AppVersion is required
+#endif
+#ifndef SourceDir
+  #error SourceDir is required
+#endif
+#ifndef OutputDir
+  #error OutputDir is required
+#endif
+#ifndef Arch
+  #error Arch is required
+#endif
+
+; Must match appId in scripts/prepare-pack.js and WINDOWS_APP_USER_MODEL_ID in
+; src/main/windows-taskbar-identity.ts, otherwise a pinned shortcut and the running
+; application show up as two taskbar buttons.
+#define AppUserModelId "com.aperta.desktop"
+
+[Setup]
+# Inno 用 AppId 判定「同一个产品」：沿用上游 OpenVetta 的 GUID 会让 Aperta 的安装包
+# 直接接管、卸载官方 Vetta 的安装记录，所以这里必须是本产品自己的 GUID。
+AppId={{806E5BFA-A144-4B3F-9DF4-901B7A587428}
+AppName=Aperta
+AppVerName=Aperta {#AppVersion}
+AppVersion={#AppVersion}
+AppPublisher=Aperta
+DefaultDirName={localappdata}\Programs\Aperta
+DefaultGroupName=Aperta
+OutputDir={#OutputDir}
+OutputBaseFilename=Aperta-{#AppVersion}-win-{#Arch}
+SetupIconFile={#SourceDir}\versions\{#AppVersion}\resources\build\icon.ico
+UninstallDisplayIcon={app}\Aperta.exe
+Compression=lzma2/max
+SolidCompression=no
+PrivilegesRequired=lowest
+DisableProgramGroupPage=yes
+AllowNoIcons=yes
+WizardStyle=modern
+CloseApplications=force
+RestartApplications=no
+MinVersion=10.0
+VersionInfoVersion={#AppVersion}
+Uninstallable=not IsBackgroundUpdate
+CreateUninstallRegKey=not IsBackgroundUpdate
+
+#if Arch == "x64"
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+#elif Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
+  #error Unsupported architecture
+#endif
+
+[Languages]
+Name: "chinesesimplified"; MessagesFile: "compiler:Default.isl,{#SourcePath}\installer.zh-cn.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Dirs]
+Name: "{app}\versions"; Check: IsNotBackgroundUpdate
+
+[Files]
+Source: "{#SourceDir}\Aperta.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsNotBackgroundUpdate
+Source: "{#SourceDir}\current.json"; DestDir: "{app}"; Flags: ignoreversion; Check: IsNotBackgroundUpdate
+; app.asar is already an archive. Keeping it uncompressed lets the outer blockmap
+; reuse unchanged chunks instead of invalidating one large LZMA2 stream.
+Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{app}\versions\{#AppVersion}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNotBackgroundUpdate
+Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{app}\versions\{#AppVersion}\resources"; Flags: ignoreversion nocompression; Check: IsNotBackgroundUpdate
+Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{code:GetUpdateVersionDirectory}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsBackgroundUpdate
+Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{code:GetUpdateVersionDirectory}\resources"; Flags: ignoreversion nocompression; Check: IsBackgroundUpdate
+
+[Icons]
+Name: "{group}\Aperta"; Filename: "{app}\Aperta.exe"; AppUserModelID: "{#AppUserModelId}"; Check: IsNotBackgroundUpdate
+Name: "{autodesktop}\Aperta"; Filename: "{app}\Aperta.exe"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon; Check: IsNotBackgroundUpdate
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\vetta"; ValueType: string; ValueName: ""; ValueData: "URL:Aperta Protocol"; Flags: uninsdeletekey; Check: IsNotBackgroundUpdate
+Root: HKCU; Subkey: "Software\Classes\vetta"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: IsNotBackgroundUpdate
+Root: HKCU; Subkey: "Software\Classes\vetta\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Aperta.exe,0"; Check: IsNotBackgroundUpdate
+Root: HKCU; Subkey: "Software\Classes\vetta\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Aperta.exe"" ""%1"""; Check: IsNotBackgroundUpdate
+
+[Run]
+Filename: "{app}\Aperta.exe"; Description: "{cm:LaunchProgram,Aperta}"; Flags: nowait postinstall skipifsilent; Check: IsNotBackgroundUpdate
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\Aperta\versions"
+Type: filesandordirs; Name: "{localappdata}\Aperta\installer"
+Type: filesandordirs; Name: "{localappdata}\Aperta\staging"
+Type: filesandordirs; Name: "{localappdata}\Aperta\icons"
+Type: files; Name: "{localappdata}\Aperta\current.json"
+
+[Code]
+function CreateHardLinkW(
+  NewFileName: String;
+  ExistingFileName: String;
+  SecurityAttributes: LongWord
+): Boolean;
+  external 'CreateHardLinkW@kernel32.dll stdcall';
+
+function IsBackgroundUpdate(): Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:VETTAUPDATE|false}'), 'true') = 0;
+end;
+
+function IsNotBackgroundUpdate(): Boolean;
+begin
+  Result := not IsBackgroundUpdate();
+end;
+
+function GetUpdateVersionDirectory(Value: String): String;
+begin
+  Result := AddBackslash(ExpandConstant('{param:VETTASTOREROOT}')) + 'versions\{#AppVersion}';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if IsBackgroundUpdate() and (Trim(ExpandConstant('{param:VETTASTOREROOT}')) = '') then
+  begin
+    Log('VETTASTOREROOT is required for a background update.');
+    Result := False;
+  end;
+end;
+
+procedure SeedUpdaterDifferentialCache();
+var
+  CacheDirectory: String;
+  CachedBlockmapPath: String;
+  CachedInstallerPath: String;
+  SourceInstallerPath: String;
+  TemporaryInstallerPath: String;
+begin
+  CacheDirectory := ExpandConstant('{localappdata}\vetta-updater');
+  CachedBlockmapPath := AddBackslash(CacheDirectory) + 'current.blockmap';
+  CachedInstallerPath := AddBackslash(CacheDirectory) + 'installer.exe';
+  SourceInstallerPath := ExpandConstant('{srcexe}');
+  TemporaryInstallerPath := AddBackslash(CacheDirectory) + 'installer.exe.installing';
+
+  if not ForceDirectories(CacheDirectory) then
+  begin
+    Log('Unable to create updater cache directory: ' + CacheDirectory);
+    exit;
+  end;
+
+  DeleteFile(TemporaryInstallerPath);
+  if not CreateHardLinkW(TemporaryInstallerPath, SourceInstallerPath, 0) then
+  begin
+    if not FileCopy(SourceInstallerPath, TemporaryInstallerPath, False) then
+    begin
+      Log('Unable to stage updater installer cache: ' + SourceInstallerPath);
+      exit;
+    end;
+  end;
+
+  if FileExists(CachedInstallerPath) and not DeleteFile(CachedInstallerPath) then
+  begin
+    DeleteFile(TemporaryInstallerPath);
+    Log('Unable to replace updater installer cache: ' + CachedInstallerPath);
+    exit;
+  end;
+
+  if not RenameFile(TemporaryInstallerPath, CachedInstallerPath) then
+  begin
+    DeleteFile(TemporaryInstallerPath);
+    Log('Unable to commit updater installer cache: ' + CachedInstallerPath);
+    exit;
+  end;
+
+  { A manually installed version may replace an older cached installer. Remove
+    the old blockmap so electron-updater fetches the matching versioned one. }
+  DeleteFile(CachedBlockmapPath);
+  Log('Updater differential cache seeded: ' + CachedInstallerPath);
+end;
+
+var
+  LastReportedProgress: Integer;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  CurrentProgress: Integer;
+  ProgressFilePath: String;
+begin
+  if not IsBackgroundUpdate() then
+    exit;
+
+  ProgressFilePath := ExpandConstant('{param:VETTAPROGRESS}');
+  if (ProgressFilePath = '') or (MaxProgress <= 0) then
+    exit;
+
+  CurrentProgress := (CurProgress * 100) div MaxProgress;
+  if CurrentProgress <> LastReportedProgress then
+  begin
+    LastReportedProgress := CurrentProgress;
+    SaveStringToFile(
+      ProgressFilePath,
+      IntToStr(CurProgress) + ',' + IntToStr(MaxProgress),
+      False
+    );
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    if IsBackgroundUpdate() then
+    begin
+      if not SaveStringToFile(
+        AddBackslash(GetUpdateVersionDirectory('')) + '.install-complete',
+        '{#AppVersion}',
+        False
+      ) then
+        RaiseException('Failed to write update completion marker.');
+    end
+    else
+    begin
+      SeedUpdaterDifferentialCache();
+      DeleteFile(ExpandConstant('{localappdata}\Aperta\current.json'));
+    end;
+  end;
+end;

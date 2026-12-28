@@ -1,0 +1,90 @@
+import type { ThemeColorTokens } from "@aperta-org/theme-sdk/appearance";
+import type { PluginDecorId } from "./plugin-decor";
+
+// 主题 token 定义。键名对应 styles.css 中 [data-mode] 块下的 CSS 变量名。
+// 任意新增主题必须实现 TokenSet 完整字段，TS 会强制校验。
+
+export interface TokenSet extends ThemeColorTokens {
+	// 字体
+	fontSans: string;
+	fontSerif: string;
+	fontMono: string;
+
+	// 圆角
+	radius: string;
+
+	// 阴影
+	shadow2xs: string;
+	shadowXs: string;
+	shadowSm: string;
+	shadow: string;
+	shadowMd: string;
+	shadowLg: string;
+	shadowXl: string;
+	shadow2xl: string;
+}
+
+/** 主题搭配的背景与装饰件；没写的项不受主题影响。 */
+export interface ThemePairing {
+	/** 新会话页的纹理。 */
+	readonly newSession?: PluginDecorId;
+	/** 对话页的聊天背景。 */
+	readonly chat?: PluginDecorId;
+	readonly ornament?: PluginDecorId;
+}
+
+export interface ThemeDef {
+	id: string;
+	label: string;
+	light: TokenSet;
+	dark: TokenSet;
+	/** 只为一种明暗设计的主题：另一种明暗沿用默认主题的颜色，选中它时会切到这一种。 */
+	onlyMode?: "light" | "dark";
+	/** 携带这个主题的插件名；内置主题没有。 */
+	pluginName?: string;
+	/** 选中主题时一起换上的外观，见 theme-pairing.ts。 */
+	pairing?: ThemePairing;
+}
+
+// TokenSet 字段名 → CSS 变量名 的映射。
+// 注入时按这张表把 TokenSet 写到 documentElement.style。
+export const TOKEN_CSS_VAR: Record<keyof TokenSet, string> = {
+	background: "--background",
+	foreground: "--foreground",
+	card: "--card",
+	cardForeground: "--card-foreground",
+	popover: "--popover",
+	popoverForeground: "--popover-foreground",
+	primary: "--primary",
+	primaryForeground: "--primary-foreground",
+	secondary: "--secondary",
+	secondaryForeground: "--secondary-foreground",
+	muted: "--muted",
+	mutedForeground: "--muted-foreground",
+	panel: "--panel",
+	accent: "--accent",
+	accentForeground: "--accent-foreground",
+	destructive: "--destructive",
+	destructiveForeground: "--destructive-foreground",
+	border: "--border",
+	input: "--input",
+	inputBarBg: "--input-bar-bg",
+	ring: "--ring",
+	chart1: "--chart-1",
+	chart2: "--chart-2",
+	chart3: "--chart-3",
+	chart4: "--chart-4",
+	chart5: "--chart-5",
+	fontSans: "--font-sans",
+	fontSerif: "--font-serif",
+	fontMono: "--font-mono",
+	radius: "--radius",
+	shadow2xs: "--shadow-2xs",
+	shadowXs: "--shadow-xs",
+	shadowSm: "--shadow-sm",
+	shadow: "--shadow",
+	shadowMd: "--shadow-md",
+	shadowLg: "--shadow-lg",
+	shadowXl: "--shadow-xl",
+	shadow2xl: "--shadow-2xl",
+};

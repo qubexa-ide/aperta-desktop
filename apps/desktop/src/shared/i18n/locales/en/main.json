@@ -1,0 +1,322 @@
+{
+	"tray": {
+		"showWindow": "Show Window",
+		"hideWindow": "Hide Window",
+		"quitVetta": "Quit Aperta",
+		"quit": "Quit",
+		"hideToTray": "Hide to Tray"
+	},
+	"quitConfirmation": {
+		"title": "Quit Aperta?",
+		"detail": "Saved conversations will be here when you return. Running tasks will stop.",
+		"quit": "Quit",
+		"cancel": "Cancel"
+	},
+	"menu": {
+		"app": {
+			"title": "Aperta",
+			"about": "About Aperta",
+			"services": "Services",
+			"hide": "Hide Aperta",
+			"hideOthers": "Hide Others",
+			"unhide": "Show All",
+			"quit": "Quit Aperta"
+		},
+		"edit": {
+			"title": "Edit",
+			"undo": "Undo",
+			"redo": "Redo",
+			"cut": "Cut",
+			"copy": "Copy",
+			"paste": "Paste",
+			"pasteAndMatchStyle": "Paste and Match Style",
+			"delete": "Delete",
+			"selectAll": "Select All"
+		},
+		"view": {
+			"title": "View",
+			"reload": "Reload",
+			"forceReload": "Force Reload",
+			"toggleDevTools": "Toggle Developer Tools",
+			"resetZoom": "Actual Size",
+			"zoomIn": "Zoom In",
+			"zoomOut": "Zoom Out",
+			"toggleFullScreen": "Toggle Full Screen"
+		},
+		"window": {
+			"title": "Window",
+			"minimize": "Minimize",
+			"zoom": "Zoom",
+			"front": "Bring All to Front",
+			"close": "Close Window"
+		}
+	},
+	"notification": {
+		"turnComplete": "Response completed",
+		"turnError": "Response failed",
+		"questionPending": "A question needs your confirmation. Click to view.",
+		"sessionFallback": "New Session",
+		"remotePairingRequestTitle": "A phone wants to pair",
+		"remotePairingRequest": "{{device}} is asking to connect, code {{code}}. Click to verify and allow.",
+		"remoteScreenPermissionTitle": "A phone wants to see this screen",
+		"remoteScreenPermissionScreen": "{{device}} opened the remote desktop, but Aperta does not have Screen Recording permission yet, so the phone shows nothing. Click to grant it, then restart Aperta.",
+		"remoteScreenPermissionInput": "{{device}} can see the screen, but Aperta does not have Accessibility permission yet, so taps and typing on the phone do nothing. Click to grant it.",
+		"remoteScreenPermissionBoth": "{{device}} opened the remote desktop, but Aperta does not have Screen Recording or Accessibility permission yet. Click to grant them, then restart Aperta."
+	},
+	"remote": {
+		"conversationProject": "Conversations",
+		"lanPortUnavailable": "Could not listen on the LAN port: {{detail}}",
+		"phoneDevice": "Phone"
+	},
+	"pet": {
+		"openDevTools": "Open Pet DevTools",
+		"menuActions": "Actions",
+		"menuRandomAction": "Random action",
+		"menuAutoSwitch": "Switch automatically",
+		"menuHide": "Hide pet",
+		"menuAlwaysOnTop": "Keep on top",
+		"menuCancelAlwaysOnTop": "Stop keeping on top",
+		"menuClose": "Close pet"
+	},
+	"pluginPackage": {
+		"archiveLabel": "Plugin package",
+		"confirmTitle": "Install Aperta Plugin",
+		"confirmMessage": "Install and enable {{name}} {{version}}?",
+		"confirmDetail": "File: {{file}}\nPlugin ID: {{id}}\nVersion: {{version}}\n\nPermissions to grant:\n{{permissions}}\n\nCommands to enable:\n{{commands}}\n\nPlugin code runs inside Aperta. Install files only from sources you trust.",
+		"none": "None",
+		"install": "Install and Enable",
+		"cancel": "Cancel",
+		"done": "Done",
+		"installedTitle": "Plugin Installed",
+		"installedMessage": "{{name}} {{version}} is installed and enabled.",
+		"failedTitle": "Plugin Installation Failed",
+		"failedMessage": "{{file}} is not a valid Aperta plugin package or is incompatible with this version."
+	},
+	"providerGateway": {
+		"confirmTitle": "Route Model Requests",
+		"confirmMessage": "Let “{{pluginName}}” handle model requests to “{{providerName}}”?",
+		"confirmDetail": "Conversations sent to “{{providerName}}” and its API key will pass through a service that “{{pluginName}}” runs on this computer before reaching the provider.\n\nTurn the switch off in the plugin at any time to connect directly again.",
+		"allow": "Allow",
+		"cancel": "Cancel"
+	},
+	"mcpOAuth": {
+		"authorizationSuccessful": "Authorization successful",
+		"authorizationFailed": "Authorization failed",
+		"returnToVetta": "You can close this window and return to Aperta.",
+		"closeAndRetry": "You can close this window and try again in Aperta.",
+		"missingAuthorizationCode": "Missing authorization code",
+		"callbackAlreadySettled": "OAuth callback already settled",
+		"callbackTimedOut": "Timed out waiting for OAuth authorization in the browser",
+		"callbackBindFailed": "Failed to bind OAuth callback server",
+		"devicePageBindFailed": "Failed to bind device-code page server",
+		"connectGitHub": "Connect GitHub",
+		"enterDeviceCode": "Enter this code on the GitHub page, then click Authorize.",
+		"copyCode": "Copy code",
+		"openGitHub": "Open GitHub to authorize",
+		"closeAfterAuthorization": "You can close this window once you have authorized in Aperta.",
+		"deviceFlowDisabled": "Device code request failed (422). Enable Device Flow in the OAuth or GitHub App settings: {{details}}"
+	},
+	"updater": {
+		"errors": {
+			"developmentUnsupported": "Automatic updates are unavailable in development mode",
+			"configurationUnavailable": "This build has no update source configured",
+			"checkFailed": "Couldn't reach the update server (GitHub). Check your network or proxy and try again, or download the latest version from GitHub.",
+			"downloadFailed": "Failed to download the update",
+			"installFailed": "Failed to install the update"
+		}
+	},
+	"terminal": {
+		"remoteOutputDropped": "[remote output too fast; {{bytes}} bytes omitted]"
+	},
+	"markdown": {
+		"previewTitle": "HTML preview · closes after 30 seconds"
+	},
+	"runtime": {
+		"noAvailableModel": "No model is available, so this conversation can't continue yet. Add a model provider in Settings, or connect Aperta in Magpie, then try again."
+	},
+	"dialog": {
+		"selectFiles": "Select Files",
+		"selectFile": "Select File",
+		"selectImages": "Select Images",
+		"selectFolders": "Select Folders",
+		"selectProjectFolder": "Select Project Folder",
+		"saveFile": "Save File",
+		"exportHtml": "Export Conversation as HTML"
+	},
+	"previewConsent": {
+		"folderMessage": "Allow previewing files in this folder?",
+		"fileMessage": "Allow previewing this file?",
+		"detail": "{{path}}\n\nIt is not in any of your projects. This only lets Aperta show the contents, not change or delete them, and ends when you quit Aperta.",
+		"allow": "Allow",
+		"cancel": "Cancel"
+	},
+	"imBridge": {
+		"pairingConfirmReply": "Paired. You can now chat with Claw.",
+		"switchFailedWechat": "Failed to switch to WeChat",
+		"switchFailedWhatsapp": "Failed to switch to WhatsApp",
+		"switchFailedFeishu": "Failed to switch to Feishu",
+		"switchFailedSignal": "Failed to switch to Signal",
+		"signalCliMissing": "signal-cli was not found. Install it first: {{hint}}",
+		"chooseModelFirst": "Please select a model for IM bridge in \"Chat Model\" first",
+		"modelProbeFailed": "Model connectivity check failed: {{detail}}",
+		"unknownError": "Unknown error",
+		"legacyCredentialsMissing": "App ID / App Secret not found in the old config",
+		"testConnectionPassed": "Field format check passed. The bridge process will verify the real connection after you save.",
+		"validation": {
+			"appIdRequired": "App ID is required",
+			"appSecretRequired": "App Secret is required",
+			"appIdFormat": "App ID format is invalid (it should start with cli_)",
+			"botTokenRequired": "Bot Token is required",
+			"telegramTokenFormat": "Bot Token format is invalid (expected <number>:<secret>)",
+			"slackBotTokenFormat": "Bot Token format is invalid (it should start with xoxb-)",
+			"appTokenRequired": "App Token is required",
+			"slackAppTokenFormat": "App Token format is invalid (it should start with xapp-)",
+			"signalEndpointFormat": "signal-cli service address is invalid (it should start with http:// or https://)",
+			"signalAccountRequired": "Account is required when a service address is set",
+			"signalAccountFormat": "Account format is invalid (expected E.164, for example +8613800000000)"
+		}
+	},
+	"modelProvider": {
+		"notInModelsJson": "provider \"{{provider}}\" is not in the local models.json",
+		"missingBaseUrl": "provider \"{{provider}}\" has no baseUrl",
+		"invalidProviderBaseUrl": "Could not parse the baseUrl of provider \"{{provider}}\": {{baseUrl}}",
+		"invalidBaseUrl": "Could not parse baseUrl: {{baseUrl}}",
+		"reachable": "provider is reachable (local)",
+		"unreachable": "provider is unreachable: {{detail}}",
+		"redactedTarget": "target address",
+		"httpError": "The API returned {{status}} {{statusText}}",
+		"noModels": "The API did not return a recognizable model list",
+		"fetchFailed": "Fetch failed: {{detail}}",
+		"subscriptionTokenUnsupported": "Provider \"{{provider}}\" uses an Anthropic subscription token (sk-ant-oat…). Aperta can't use subscription tokens; create an API key in the Anthropic Console and paste it here."
+	},
+	"skillImport": {
+		"marketRetired": "The Aperta skill market has been retired. Install skills from the GitHub open market.",
+		"skillMdMissingOnDisk": "SKILL.md was not found: {{path}}",
+		"emptyArchive": "The archive is empty or not a valid archive",
+		"unsupportedFormat": "Only .zip and .tar.gz / .tgz archives are supported",
+		"skillMdNotFound": "SKILL.md was not found in the archive",
+		"missingName": "The SKILL.md frontmatter is missing the name field",
+		"missingDescription": "The SKILL.md frontmatter is missing the description field",
+		"invalidName": "name can only contain lowercase letters, numbers and hyphens (1–64 characters)",
+		"alreadyExists": "A skill named {{name}} already exists"
+	},
+	"projectTransfer": {
+		"exportTitle": "Export project",
+		"importTitle": "Import project",
+		"invalidPath": "The project path is not valid",
+		"projectDirMissing": "The project folder does not exist: {{path}}",
+		"exportUnsupportedType": "Only regular projects and batch projects can be exported",
+		"unsupportedProject": "This project is not supported",
+		"unsafeEntry": "Found an unsafe path entry: {{entry}}",
+		"incompatibleVersion": "Unsupported export version: {{version}}",
+		"unsupportedProjectType": "Unsupported project type: {{type}}",
+		"extractFailed": "Extraction failed: {{message}}"
+	},
+	"gitClone": {
+		"exitCode": "git exited with code {{code}}"
+	},
+	"knowledgeBase": {
+		"invalidName": "Invalid name: {{name}}",
+		"invalidPath": "Invalid path: {{path}}",
+		"entryExists": "An item with this name already exists: {{name}}",
+		"baseExists": "A knowledge base with this name already exists: {{name}}",
+		"defaultNotDeletable": "The default knowledge base cannot be deleted",
+		"defaultNotRenamable": "The default knowledge base cannot be renamed",
+		"busy": "The knowledge base is being organized. Try again in a moment"
+	},
+	"batchTask": {
+		"errors": {
+			"invalidName": "A batch project name cannot contain path separators.",
+			"foldersRequired": "Create a batch project with at least one source folder.",
+			"alreadyExists": "A project folder with that name already exists.",
+			"projectActive": "This project still has running or queued tasks. Stop them first.",
+			"notRunnable": "Only tasks that have not run yet can be started directly.",
+			"noRetryActive": "Running or queued tasks cannot be retried.",
+			"notStoppable": "Only running, queued, or paused tasks can be stopped.",
+			"noDeleteRunning": "A running task cannot be deleted. Stop it first.",
+			"notPaused": "Only a paused task can be resumed.",
+			"noDeleteSessionActive": "Sessions of running or queued tasks cannot be deleted.",
+			"sessionNotFound": "This session does not belong to a registered batch task.",
+			"projectNotFound": "Batch project not found.",
+			"taskNotFound": "Batch task not found.",
+			"sourceDirectoryInvalid": "Some source folders do not exist or are not folders."
+		},
+		"unknownError": "Unknown error",
+		"taskTimeout": "Task timed out (not finished within {{minutes}} minutes)",
+		"artifactMissing": "Missing artifacts: {{files}}",
+		"abnormalExit": "The app exited unexpectedly",
+		"resumeMissingSession": "Resume failed: task {{taskId}} has no session",
+		"duration": {
+			"sec": "{{sec}} s",
+			"min": "{{min}} min",
+			"minSec": "{{min}} min {{sec}} s",
+			"hour": "{{hour}} h",
+			"hourMin": "{{hour}} h {{min}} min"
+		},
+		"status": {
+			"completed": "✅ Succeeded",
+			"failed": "❌ Failed",
+			"running": "🔄 Running",
+			"pending": "⏳ Pending"
+		},
+		"statusLine": "- {{label}}: **{{count}}**",
+		"task": {
+			"titleCompleted": "[{{project}}] ✅ Subtask completed",
+			"titleFailed": "[{{project}}] ❌ Subtask failed",
+			"resultCompleted": "✅ Succeeded",
+			"resultFailed": "❌ Failed",
+			"resultTimeout": "⏰ Timed out",
+			"resultArtifactMissing": "❌ Artifacts missing",
+			"errorFailed": "**Error**: {{message}}",
+			"errorTimeout": "**Error**: Task timed out (not finished within {{minutes}} minutes)",
+			"errorArtifactMissing": "**Error**: Missing artifacts: {{files}}",
+			"listSeparator": ", ",
+			"subtask": "**Subtask**: `****`",
+			"result": "**Result**: {{result}}",
+			"duration": "**Duration**: {{value}}",
+			"model": "**Model**: `{{value}}`",
+			"progress": "**Progress** `{{bar}}` {{done}} / {{total}} ({{pct}}%)",
+			"running": "**Running**: **{{count}}**",
+			"queue": "**Queued**: {{count}}"
+		},
+		"footer": {
+			"project": "📁 Project: {{name}}",
+			"finishedAt": "🕒 Finished at: {{time}}"
+		},
+		"summary": {
+			"title": "{{emoji}} {{name}} finished ({{completed}} succeeded / {{failed}} failed)",
+			"heading": "{{emoji}} **Batch project finished**",
+			"succeeded": "- ✅ Succeeded: **{{count}}**",
+			"failed": "- ❌ Failed: **{{count}}**",
+			"total": "- Total: **{{count}}**",
+			"totalTime": "**Total time**: {{value}} (first task start → last task end)",
+			"avgTime": "**Average time**: {{value}} / task",
+			"concurrency": "**Concurrency**: {{value}}",
+			"failureList": "**Failures**:",
+			"failureItem": "- `****`: {{error}}",
+			"more": "- ... {{count}} more"
+		}
+	},
+	"webhook": {
+		"defaultTitle": "Notification",
+		"nameRequired": "Enter a name for this webhook.",
+		"unnamed": "Untitled"
+	},
+	"scheduler": {
+		"errors": {
+			"taskNotFound": "Scheduled task not found.",
+			"taskRunningDelete": "A running scheduled task cannot be deleted. Abort the run first.",
+			"taskAlreadyRunning": "This scheduled task is already running.",
+			"projectInvalid": "The target project does not exist.",
+			"sessionInvalid": "The linked session does not exist.",
+			"schedulePast": "The one-time run time is already in the past."
+		}
+	},
+	"session": {
+		"clearBlockedClaw": "A Claw session is still running. Stop it before clearing this session.",
+		"clearBlockedDefault": "The default project has running sessions. Stop them before clearing."
+	},
+	"integrity": {
+		"checksumMismatch": "{{label}} failed its checksum: the content digest differs from the server's (expected {{expected}}, got {{actual}})"
+	}
+}

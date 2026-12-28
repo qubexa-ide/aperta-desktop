@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+	type AutomationDraft,
+	automationDraftFrom,
+	automationDraftToInput,
+	automationDraftToPatch,
+	canSubmitAutomationDraft,
+	emptyAutomationDraft,
+} from "./automation-draft";
+
+function draftWith(patch: Partial<AutomationDraft>): AutomationDraft {
+	return { ...emptyAutomationDraft({ conversationCwd: "C:/default", template: "t", now: 0 }), ...patch };
+}
+
+describe("automation draft title", () => {
+	it("lets a new task be created with only a prompt and titles it from the prompt's first line", () => {
+		const draft = draftWith({ prompt: "\n  Summarize today's commits  \nThen email me" });
+		expect(canSubmitAutomationDraft(draft)).toBe(true);
+		expect(automationDraftToInput(draft).name).toBe("Summarize today's commits");
+	});
+
+	it("skips the leading skill token, falls back to the skill name, and truncates long lines", () => {
+		expect(automationDraftToInput(draftWith({ prompt: "@skill:review Check open PRs" })).name).toBe("Check open PRs");
+		expect(automationDraftToInput(draftWith({ prompt: "@skill:review " })).name).toBe("review");
+		expect(automationDraftToInput(draftWith({ prompt: "长".repeat(50) })).name).toBe(`${"长".repeat(40)}…`);
+	});
+
+	it("keeps an explicit title and still requires a prompt", () => {
+		expect(automationDraftToInput(draftWith({ name: "  Daily  ", prompt: "Summarize" })).name).toBe("Daily");
+		expect(canSubmitAutomationDraft(draftWith({ name: "Daily", prompt: "   " }))).toBe(false);
+	});
+});
+
+describe("automation draft Claw delivery", () => {
+	it("only adds notifyClaw to new tasks when it is on, and always states it when editing", () => {
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("notifyClaw");
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize", notifyClaw: true })).notifyClaw).toBe(true);
+		expect(automationDraftToPatch(draftWith({ prompt: "Summarize" })).notifyClaw).toBe(false);
+	});
+});
+
+describe("automation draft precheck", () => {
+	it("adds a trimmed precheck to new tasks only when a command is set, and clears it when editing", () => {
+		expect(automationDraftToInput(draftWith({ prompt: "Summarize" }))).not.toHaveProperty("precheck");
+		expect(
+			automationDraftToInput(
+				draftWith({
+					prompt: "Summarize",
+					precheckCommand: "  git diff --quiet  ",
+					precheckTimeoutSeconds: 45,
+				}),
+			).precheck,
+		).toEqual({ command: "git diff --quiet", timeoutSeconds: 45 });
+		expect(
+			automationDraftToInput(draftWith({ prompt: "Summarize", precheckCommand: "git status" })).precheck,
+		).toEqual({ command: "git status" });
+		expect(automationDraftToPatch(draftWith({ prompt: "Summarize" })).precheck).toBeNull();
+		expect(
+			automationDraftFrom(
+				{ precheck: { command: "test -f ready", timeoutSeconds: 12 } },
+				{ conversationCwd: "C:/default", template: "t", now: 0 },
+			),
+		).toMatchObject({ precheckCommand: "test -f ready", precheckTimeoutSeconds: 12 });
+	});
+
+	it("rejects an out-of-range timeout while a precheck command is present", () => {
+		const draft = draftWith({ prompt: "Summarize", precheckCommand: "check", precheckTimeoutSeconds: 0 });
+		expect(canSubmitAutomationDraft(draft)).toBe(false);
+		expect(canSubmitAutomationDraft({ ...draft, precheckTimeoutSeconds: 3601 })).toBe(false);
+		expect(canSubmitAutomationDraft({ ...draft, precheckTimeoutSeconds: null })).toBe(true);
+		// 没有命令时忽略残留的超时值。
+		expect(canSubmitAutomationDraft({ ...draft, precheckCommand: " ", precheckTimeoutSeconds: 0 })).toBe(true);
+	});
+});

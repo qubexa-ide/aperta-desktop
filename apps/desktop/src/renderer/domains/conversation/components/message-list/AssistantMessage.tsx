@@ -1,0 +1,51 @@
+import type { ChatAgentMessageViewModel } from "@shared/store/atoms";
+import type { Usage } from "@aperta/ai/protocol";
+import { StreamingIndicator as ThemeStreamingIndicator } from "@aperta-org/theme-ui/chat/AssistantMessageView";
+import { memo } from "react";
+import { useTranslation } from "react-i18next";
+import { AgentMessageBody, AgentMessageProvider } from "../../conversation-view/agent-message";
+
+/** Desktop wrapper: injects i18n streaming phrases into theme-ui indicator. */
+export function StreamingIndicator(): JSX.Element {
+	const { t } = useTranslation("chat");
+	const phrases = t("messageList.streamingPhrases", { returnObjects: true });
+	const list = Array.isArray(phrases) ? (phrases as string[]) : [];
+	return <ThemeStreamingIndicator phrases={list} />;
+}
+
+interface AssistantMessageProps {
+	exportMode?: boolean;
+	isStreaming: boolean;
+	isTailMessage: boolean;
+	message: ChatAgentMessageViewModel;
+	pendingLabel?: string;
+	sessionUsages?: readonly Usage[];
+}
+
+/**
+ * The standard reply layout from explicit props, for renderings outside a
+ * conversation feed (export). Conversations compose `AgentMessage.*` parts.
+ */
+export const AssistantMessage = memo(function AssistantMessage({
+	message,
+	isTailMessage,
+	isStreaming,
+	pendingLabel,
+	exportMode = false,
+	sessionUsages,
+}: AssistantMessageProps) {
+	return (
+		<AgentMessageProvider
+			input={{
+				message,
+				isTail: isTailMessage,
+				isStreaming,
+				exportMode,
+				...(pendingLabel ? { pendingLabel } : {}),
+				...(sessionUsages ? { sessionUsages } : {}),
+			}}
+		>
+			<AgentMessageBody />
+		</AgentMessageProvider>
+	);
+});

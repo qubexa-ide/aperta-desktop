@@ -1,0 +1,92 @@
+/* 导入 theme 层 + utilities 层（不要 preflight，避免 reset 污染宿主全局）。
+   只 @import utilities 会漏掉依赖 theme 变量的工具类（spacing/radius：h-7 / gap-1.5 /
+   rounded-lg …生成不出来），故 theme 层必须一并导入。 */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* 插件自带 iconify 图标：本插件在 index.tsx 里声明的 icon class 由这里生成，随
+   dist/style.css 一起装进安装包。宿主加载插件样式后 class 即存在，因此工作区视图
+   的图标不需要宿主在自己的 CSS 里逐条放行。 */
+@plugin "@iconify/tailwind4";
+
+/* AI 生成入口的蓝紫基调：与宿主 workflow 标题同一套 shimmer 写法（background-clip
+   + 200% 背景平移），但不跟随 --primary——这枚入口要在任何主题色下都读成「AI」。
+   图标走 currentColor，因此把基调色挂在按钮上，图标与文字一起变。
+   深浅色各给一档：浅色下用更重的紫，深色下用更亮的紫，保证都压得住背景。 */
+.git-ai-accent {
+	color: light-dark(#6d28d9, #a78bfa);
+}
+
+@keyframes git-ai-shimmer {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+
+.git-ai-shimmer {
+	background-image: linear-gradient(
+		90deg,
+		light-dark(#6d28d9, #a78bfa) 0%,
+		light-dark(#6d28d9, #a78bfa) 30%,
+		light-dark(#3b82f6, #93c5fd) 50%,
+		light-dark(#6d28d9, #a78bfa) 70%,
+		light-dark(#6d28d9, #a78bfa) 100%
+	);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: git-ai-shimmer 2.4s linear infinite;
+}
+
+/* 关掉动效的用户只保留纯色文字，不留一段透明文字。 */
+@media (prefers-reduced-motion: reduce) {
+	.git-ai-shimmer {
+		background-image: none;
+		color: light-dark(#6d28d9, #a78bfa);
+		animation: none;
+	}
+}
+
+/* diff 行等宽字体回退 */
+.git-mono {
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* 面板里的语义色：新增、删除、批注，以及 AI 代写。 */
+.git-panel {
+	--git-added: light-dark(#1a8a47, #7ed79b);
+	--git-deleted: light-dark(#c9372c, #f2877d);
+	--git-note: light-dark(#946200, #e5c15c);
+	--git-ai: light-dark(#6d28d9, #a78bfa);
+}
+
+/* 视图标签是幽灵按钮：平时没有底色，选中的有一层淡底。切换和滑动沿用宿主的 SegmentedControl。
+   选中底色不用宿主默认的 --secondary：有的主题里它与面板同色，会看不出选中了哪个。
+   插件样式所在的层低于宿主的工具类，必须用 !important 才盖得过。 */
+/* 窄面板里三个标签和右侧的分支、同步要排得下。 */
+.git-tabs {
+	gap: 2px !important;
+}
+.git-tabs > button {
+	padding-inline: 10px !important;
+}
+.git-tabs > [data-segment-indicator] {
+	background: color-mix(in srgb, var(--foreground) 9%, transparent) !important;
+}
+.git-tabs > button > span > span {
+	padding: 0 !important;
+	background: transparent !important;
+	font-weight: 400 !important;
+}
+
+/* 批注挂在 diff 的行网格里，会继承渲染器的等宽、pre 排版；这里还原成界面正文。 */
+.git-annotation {
+	font-family: var(--font-sans, system-ui, sans-serif);
+	white-space: normal;
+	line-height: 1.5;
+}

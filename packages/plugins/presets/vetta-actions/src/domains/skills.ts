@@ -1,0 +1,182 @@
+import type { PluginAppActionExample, PluginContext, PluginJsonSchema } from "@aperta-org/plugin-sdk";
+import { throwEntityNotFound, throwInvalidInput } from "../action-errors";
+import { createVettaActionRegistrar } from "../action-usage";
+
+/**
+ * 公共 id 仍为 skills.*（兼容既有 CLI/Agent 调用）。
+ * 产品文案统一为「能力」（能力页 / 能力市场），即 skill。
+ */
+
+type SkillsQueryInput =
+	| { operation: "help" }
+	| { operation: "list"; cwd?: string; swarm?: boolean }
+	| { operation: "manifest" };
+type SkillsManageInput =
+	| { operation: "set-enabled"; name: string; enabled: boolean }
+	| { operation: "uninstall"; name: string; type?: "skill" }
+	| { operation: "install-from-market"; type: "skill"; slug: string };
+
+const querySchema: PluginJsonSchema = {
+	type: "object",
+	oneOf: [
+		{ properties: { operation: { const: "help" } }, required: ["operation"], additionalProperties: false },
+		{
+			properties: {
+				operation: { const: "list" },
+				cwd: { type: "string", minLength: 1 },
+				swarm: { type: "boolean" },
+			},
+			required: ["operation"],
+			additionalProperties: false,
+		},
+		{ properties: { operation: { const: "manifest" } }, required: ["operation"], additionalProperties: false },
+	],
+};
+
+const manageSchema: PluginJsonSchema = {
+	type: "object",
+	oneOf: [
+		{
+			properties: {
+				operation: { const: "set-enabled" },
+				name: { type: "string", minLength: 1 },
+				enabled: { type: "boolean" },
+			},
+			required: ["operation", "name", "enabled"],
+			additionalProperties: false,
+		},
+		{
+			properties: {
+				operation: { const: "uninstall" },
+				name: { type: "string", minLength: 1 },
+				type: { enum: ["skill"] },
+			},
+			required: ["operation", "name"],
+			additionalProperties: false,
+		},
+		{
+			properties: {
+				operation: { const: "install-from-market" },
+				type: { enum: ["skill"] },
+				slug: { type: "string", minLength: 1, pattern: "\\S" },
+			},
+			required: ["operation", "type", "slug"],
+			additionalProperties: false,
+		},
+	],
+};
+
+const queryExamples: PluginAppActionExample<SkillsQueryInput>[] = [
+	{ description: "List visible abilities (skills)", input: { operation: "list" } },
+	{ description: "List only swarm skills", input: { operation: "list", swarm: true } },
+	{ description: "View the local manifest of installed abilities", input: { operation: "manifest" } },
+];
+const manageExamples: PluginAppActionExample<SkillsManageInput>[] = [
+	{ description: "Disable an ability", input: { operation: "set-enabled", name: "my-skill", enabled: false } },
+	{ description: "Uninstall an ability", input: { operation: "uninstall", name: "my-skill" } },
+	{
+		description: "Install from the ability marketplace",
+		input: { operation: "install-from-market", type: "skill", slug: "create-skill" },
+	},
+];
+
+export function registerSkillsActions(ctx: PluginContext): void {
+	const register = createVettaActionRegistrar(ctx, "skills");
+	register<SkillsQueryInput>({
+		id: "skills.query",
+		publicId: "skills.query",
+		title: "%action.skills.query.title%",
+		summary: "%action.skills.query.summary%",
+		description:
+			'Object argument; operation is "help", "list", or "manifest". list accepts cwd to include project-level abilities, and swarm: true/false to keep only swarm skills (items carry swarm.color) or only ordinary ones. To install, use skills.manage install-from-market.',
+		keywords: ["能力", "abilities", "技能", "skill", "技能广场", "能力页", "manifest", "市场"],
+		effect: "read",
+		inputSchema: querySchema,
+		examples: queryExamples,
+		handler: async ({ input }) => {
+			if (input.operation === "help") {
+				return {
+					guidance:
+						"The product's Abilities page manages skills (the public Action ids are still skills.*). list/manifest are read-only; for install-from-market / set-enabled / uninstall use skills.manage. For MCP/plugin abilities use mcp.* / plugins.*.",
+					actions: [
+						{ id: "skills.query", inputSchema: querySchema, examples: queryExamples },
+						{ id: "skills.manage", inputSchema: manageSchema, examples: manageExamples },
+					],
+				};
+			}
+			if (input.operation === "manifest") return ctx.official.skills.getManifest();
+			const skills = await ctx.official.skills.list(input.cwd);
+			if (input.swarm === undefined) return skills;
+			return skills.filter((skill) => (skill.swarm !== undefined) === input.swarm);
+		},
+	});
+	register<SkillsManageInput>({
+		id: "skills.manage",
+		publicId: "skills.manage",
+		title: "%action.skills.manage.title%",
+		summary: "%action.skills.manage.summary%",
+		description:
+			'Object argument; operation is "set-enabled", "uninstall", or "install-from-market". install takes type+slug; once installed, it appears on the Abilities page and in the manifest.',
+		keywords: ["能力", "abilities", "技能", "skill", "启用", "停用", "卸载", "安装", "市场", "install"],
+		effect: "write",
+		approval: {
+			defaultPresentation: "skills.set-enabled",
+			presentations: [
+				{ id: "skills.set-enabled", title: "Confirm enabling/disabling an ability", description: "Show the change to the ability's enabled state." },
+				{ id: "skills.uninstall", title: "Confirm ability uninstall", description: "Show the ability to uninstall." },
+				{
+					id: "skills.install-from-market",
+					title: "Confirm install from the ability marketplace",
+					description: "Confirm downloading and installing this ability from the marketplace.",
+				},
+			],
+			presentationByOperation: {
+				"set-enabled": "skills.set-enabled",
+				uninstall: "skills.uninstall",
+				"install-from-market": "skills.install-from-market",
+			},
+		},
+		inputSchema: manageSchema,
+		examples: manageExamples,
+		assertReady: async ({ input }) => {
+			if (input.operation === "install-from-market") {
+				if (!input.slug.trim()) {
+					throwInvalidInput("install-from-market requires a non-empty slug", {
+						operation: input.operation,
+						type: input.type,
+					});
+				}
+				return;
+			}
+			const manifest = await ctx.official.skills.getManifest();
+			const entry = manifest[input.name];
+			if (!entry) {
+				throwEntityNotFound({
+					operation: input.operation,
+					entity: "installed ability (skill)",
+					idField: "name",
+					id: input.name,
+					queryAction: "skills.query",
+					queryExample: { operation: "manifest" },
+					resultIdPath: "object keys of the manifest / list items[].name",
+					availableIds: Object.keys(manifest),
+					extra: 'You may also call skills.query with {"operation":"list"}.',
+				});
+			}
+		},
+		handler: async ({ input }) => {
+			if (input.operation === "install-from-market") {
+				const result = await ctx.official.skills.installFromMarket(input.type, input.slug.trim());
+				return { operation: input.operation, ...result };
+			}
+			if (input.operation === "set-enabled") {
+				return {
+					operation: input.operation,
+					...(await ctx.official.skills.setEnabled(input.name, input.enabled)),
+				};
+			}
+			await ctx.official.skills.uninstall(input.name, input.type);
+			return { operation: input.operation, name: input.name, type: input.type ?? null };
+		},
+	});
+}
